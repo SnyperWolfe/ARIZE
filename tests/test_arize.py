@@ -94,7 +94,7 @@ def test_file_tools_and_workspace_guard(make_ctx, tmp_path):
     assert (tmp_path / "a" / "b.txt").read_text() == "hi"
     assert reg.call("read_file", json.dumps({"path": "a/b.txt"})) == "hi"
     assert "a/" in reg.call("list_folder", "{}")
-    assert "outside the allowed folder" in reg.call(
+    assert "outside the folders ARIZE may use" in reg.call(
         "read_file", json.dumps({"path": "/etc/passwd"})
     )
     assert "outside" in reg.call("read_file", json.dumps({"path": "../x"}))
@@ -971,7 +971,9 @@ def test_unrestricted_mode_toggles_everything(make_ctx, memory, tmp_path):
 
     # Normal: prompts (here denied) and the workspace limit apply.
     assert "declined" in reg.call("write_file", json.dumps({"path": "a.txt", "content": "x"}))
-    assert "outside the allowed folder" in reg.call("read_file", json.dumps({"path": str(outside)}))
+    assert "outside the folders ARIZE may use" in reg.call(
+        "read_file", json.dumps({"path": str(outside)})
+    )
     assert "Unrestricted mode is ON" not in agent.system_prompt("hi")
 
     agent.set_unrestricted(True)

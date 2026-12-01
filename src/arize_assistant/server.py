@@ -25,7 +25,7 @@ from .agent import Agent
 from .config import Config, save_setting
 from .llm import ChatModel, LLMError, make_model
 from .memory import MemoryStore
-from .tools import default_registry, make_context, mobile_registry
+from .tools import default_registry, folder_paths, make_context, mobile_registry
 
 CONFIRM_TIMEOUT = 300  # seconds to wait for Allow / Deny before treating it as Deny
 STATIC = {
@@ -128,6 +128,7 @@ class ArizeApp:
                 "unrestricted": self.agent.unrestricted,
                 "workspace": str(self.agent.tools.ctx.workspace),
                 "godot_path": c.godot_path,
+                "extra_folders": [str(f) for f in c.extra_folders],
                 "control_minutes": c.control_minutes,
                 "user_name": c.user_name,
                 "personality": c.personality,
@@ -194,6 +195,15 @@ class ArizeApp:
                         raise ValueError("no program at that path")
                     ctx.godot_path = value
                     save(key, value)
+                elif key == "extra_folders":
+                    if not isinstance(value, list) or len(value) > 100:
+                        raise ValueError("expected a list of folders")
+                    folders = [str(v).strip() for v in value if str(v).strip()]
+                    missing = [f for f in folders if not Path(f).expanduser().is_dir()]
+                    if missing:
+                        raise ValueError("these folders don't exist: " + ", ".join(missing))
+                    ctx.extra_folders = folder_paths(folders)
+                    save(key, folders)
                 elif key == "control_minutes":
                     value = float(value)
                     if not 1 <= value <= 480:
@@ -427,6 +437,11 @@ class Handler(BaseHTTPRequestHandler):
             return self._json({"ok": not errors, "errors": errors, "settings": self.app.settings()})
         if path == "/api/vision/test":
             return self._json(self.app.vision_test())
+        if path == "/api/games/folders":
+            from .tools import games
+
+            found = [] if self.app.mobile else [str(f) for f in games.game_folders()]
+            return self._json({"folders": found})
         if path == "/api/update":
             if self.app.mobile:
                 return self._json({"error": "On the phone, run the install command in Termux"}, 403)

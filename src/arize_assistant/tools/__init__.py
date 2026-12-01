@@ -1,8 +1,10 @@
 from __future__ import annotations
 
+from pathlib import Path
+
 from ..config import Config
 from ..memory import MemoryStore
-from . import files, godot, memory_tools, phone, screen, web
+from . import files, games, godot, memory_tools, phone, screen, web
 from .base import Confirm, Tool, ToolContext, ToolError, ToolRegistry, Vision
 
 ALL_TOOLS: list[Tool] = [
@@ -10,6 +12,7 @@ ALL_TOOLS: list[Tool] = [
     *files.TOOLS,
     *files.BUILD_TOOLS,
     *memory_tools.TOOLS,
+    *games.TOOLS,
     *godot.TOOLS,
     *screen.TOOLS,
 ]
@@ -26,6 +29,10 @@ def default_registry(ctx: ToolContext) -> ToolRegistry:
 def mobile_registry(ctx: ToolContext) -> ToolRegistry:
     extra = phone.TOOLS if phone.available() else []
     return ToolRegistry([*MOBILE_TOOLS, *extra], ctx)
+
+
+def folder_paths(folders) -> list[Path]:
+    return [Path(f).expanduser().resolve() for f in folders if str(f).strip()]
 
 
 def make_context(
@@ -46,6 +53,7 @@ def make_context(
         ),
         confirm_default=cfg.confirm_actions if confirm_actions is None else confirm_actions,
         restrict_paths=not cfg.unrestricted,
+        extra_folders=folder_paths(cfg.extra_folders),
         action_log=cfg.home / "actions.log",
         vision=vision,
         godot_path=cfg.godot_path,

@@ -85,6 +85,20 @@ parts of files instead of rewriting them, installs what she needs, downloads ass
 and starts servers and apps in the background (and stops them). For big projects, set
 **Steps per message** to Unlimited and use a bigger model if your graphics card allows.
 
+## Games
+
+In **⚙ Settings › Powers**, click **Find my game folders**. ARIZE finds your game
+libraries (Steam on every drive, Epic, GOG, Xbox / Game Pass, Riot, Ubisoft, EA) and
+save-game folders (Documents\My Games, Saved Games, AppData\LocalLow, Steam userdata) and
+lets her use them. You can add or remove any folder there too.
+
+Then ask things like *"What games do I have?"*, *"Where are my Elden Ring saves?"*,
+*"Back up my Stardew Valley saves"*, *"Install this mod"* or *"Launch Cyberpunk"*. She
+backs up save files before changing them, and warns you before touching files of online
+games (anti-cheat can ban accounts for that). Outside unrestricted mode she still asks
+before changing anything. Game folders inside Program Files may need ARIZE to be run as
+administrator to change files.
+
 ## Updating
 
 Click **Update** at the top of the ARIZE window. If GitHub has a newer version, she

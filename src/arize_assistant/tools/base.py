@@ -35,6 +35,8 @@ class ToolContext:
     confirm_default: bool = True
     # False in unrestricted mode: any folder on the computer, not just the workspace.
     restrict_paths: bool = True
+    # More folders the user lets ARIZE use besides the workspace (e.g. game folders).
+    extra_folders: list[Path] = field(default_factory=list)
     # Every tool call is written here, so the user can see what ARIZE did.
     action_log: Path | None = None
     vision: Vision | None = None
@@ -82,9 +84,19 @@ class ToolContext:
         if not p.is_absolute():
             p = self.workspace / p
         p = p.resolve()
-        if self.restrict_paths and p != self.workspace and self.workspace not in p.parents:
-            raise ToolError(f"{path} is outside the allowed folder {self.workspace}")
+        if self.restrict_paths and not self.is_allowed(p):
+            raise ToolError(
+                f"{path} is outside the folders ARIZE may use ({self.workspace}"
+                + "".join(f", {f}" for f in self.extra_folders)
+                + "). The user can add folders in Settings > Powers."
+            )
         return p
+
+    def is_allowed(self, p: Path) -> bool:
+        for root in (self.workspace, *self.extra_folders):
+            if p == root or root in p.parents:
+                return True
+        return False
 
 
 @dataclass

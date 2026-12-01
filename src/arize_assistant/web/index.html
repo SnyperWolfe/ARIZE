@@ -583,6 +583,17 @@
             <p class="err-msg" id="err-workspace"></p>
           </div>
           <div class="field">
+            <div class="label">Game folders and other folders she can use</div>
+            <ul class="memlist" id="folderList"></ul>
+            <div style="display: flex; gap: 8px; flex-wrap: wrap">
+              <button class="btn cyan" id="findGames">Find my game folders</button>
+              <input type="text" id="newFolder" placeholder="Or paste a folder, e.g. D:\Games" style="flex: 1; min-width: 200px" aria-label="Folder to add">
+              <button class="btn" id="addFolder">Add</button>
+            </div>
+            <p class="note" id="folderNote">Finds Steam (every drive), Epic, GOG, Xbox / Game Pass, Riot, Ubisoft and EA games, plus save-game folders. She still asks before changing anything unless unrestricted mode is on.</p>
+            <p class="err-msg" id="err-extra_folders"></p>
+          </div>
+          <div class="field">
             <label for="godotPath">Godot program</label>
             <input type="text" id="godotPath" placeholder="Leave empty to find it automatically">
             <p class="err-msg" id="err-godot_path"></p>
@@ -610,7 +621,8 @@ const TOOL_LABELS = {
   web_search: "Searching the web", read_webpage: "Reading a page", read_file: "Reading a file",
   list_folder: "Looking at files", write_file: "Writing a file", edit_file: "Editing a file",
   run_command: "Running a command", start_program: "Starting a program", stop_program: "Stopping a program",
-  download_file: "Downloading", remember: "Saving a memory", search_memory: "Searching memory", forget: "Forgetting",
+  download_file: "Downloading", list_games: "Looking at your games", launch_game: "Launching a game",
+  remember: "Saving a memory", search_memory: "Searching memory", forget: "Forgetting",
   godot_project: "Reading Godot project", godot_new_project: "Creating Godot project",
   godot_set_main_scene: "Setting main scene", godot_run: "Test-running the game",
   godot_play: "Launching the game", godot_editor: "Opening Godot",
@@ -1215,7 +1227,44 @@ function renderPowers() {
   $("workspace").value = ai.workspace;
   $("godotPath").value = ai.godot_path;
   $("ctlMin").value = ai.control_minutes;
+  renderFolders();
 }
+function renderFolders() {
+  const list = $("folderList"); list.innerHTML = "";
+  const folders = settings.ai.extra_folders || [];
+  if (!folders.length) list.innerHTML = '<li class="empty">None yet.</li>';
+  for (const f of folders) {
+    const li = document.createElement("li");
+    const span = document.createElement("span"); span.textContent = f; span.style.fontFamily = "var(--mono)"; span.style.fontSize = "13px";
+    const del = document.createElement("button"); del.textContent = "✕"; del.setAttribute("aria-label", "Remove " + f);
+    del.onclick = () => setFolders(folders.filter((x) => x !== f));
+    li.append(span, del); list.appendChild(li);
+  }
+}
+async function setFolders(folders) {
+  const r = await saveSettings({ extra_folders: folders });
+  if (r && r.settings) { settings = r.settings; renderFolders(); }
+  return r;
+}
+$("addFolder").onclick = async () => {
+  const f = $("newFolder").value.trim();
+  if (!f) return;
+  const r = await setFolders([...(settings.ai.extra_folders || []), f]);
+  if (r && r.ok) $("newFolder").value = "";
+};
+$("newFolder").onkeydown = (e) => { if (e.key === "Enter") $("addFolder").click(); };
+$("findGames").onclick = async () => {
+  $("findGames").disabled = true; $("folderNote").textContent = "Looking for game folders…";
+  try {
+    const found = (await (await api("/api/games/folders", { method: "POST" })).json()).folders || [];
+    const current = settings.ai.extra_folders || [];
+    const added = found.filter((f) => !current.includes(f));
+    if (added.length) await setFolders([...current, ...added]);
+    $("folderNote").textContent = found.length
+      ? "Found " + found.length + " folder" + (found.length > 1 ? "s" : "") + (added.length ? ", added " + added.length + "." : ", all already added.")
+      : "No game folders found. Paste a folder above to add it by hand.";
+  } finally { $("findGames").disabled = false; }
+};
 $("workspace").onchange = () => saveSettings({ workspace: $("workspace").value.trim() });
 $("godotPath").onchange = () => saveSettings({ godot_path: $("godotPath").value.trim() });
 $("ctlMin").onchange = () => saveSettings({ control_minutes: +$("ctlMin").value });

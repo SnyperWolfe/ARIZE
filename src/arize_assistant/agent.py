@@ -72,6 +72,14 @@ it works. Keep .tscn files simple, or build nodes in code inside `_ready()`. A m
 [node name="Main" type="Node2D"]
 script = ExtResource("1")
 """,
+    "list_games": """
+Games: use `list_games` to find the user's installed games, where their files are, and
+their save-game folders; `launch_game` starts one. Before changing any save file or game
+file, copy it to a backup first (e.g. a "backup" folder next to it) and say where the
+backup is. Changing the files of online or multiplayer games can trigger anti-cheat and get
+the user's account banned: say so before doing it. Folders inside Program Files may need
+the user to run ARIZE as administrator to change files.
+""",
     "look_at_screen": """
 You CAN see the user's screen: `look_at_screen` takes a screenshot and describes it. When
 the user asks about their screen, a window, or anything they're looking at, call it first

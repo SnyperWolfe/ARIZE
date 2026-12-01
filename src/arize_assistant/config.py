@@ -77,6 +77,7 @@ class Config:
     confirm_actions: bool = True
     unrestricted: bool = False
     update_repo: str = "SnyperWolfe/ARIZE"  # the GitHub repo updates come from
+    extra_folders: list = field(default_factory=list)  # more folders ARIZE may use
     user_name: str = ""  # what ARIZE calls you
     personality: str = ""  # your instructions for how ARIZE talks and behaves
     workspace: str = "~"
@@ -115,6 +116,11 @@ class Config:
 def _coerce(value, kind):
     if kind is bool and isinstance(value, str):
         return value.strip().lower() in {"1", "true", "yes", "on"}
+    if kind is list:
+        # From the settings file it's already a list; from an environment variable,
+        # folders are separated by ";" (Windows style).
+        items = value.split(";") if isinstance(value, str) else value
+        return [str(v).strip() for v in items if str(v).strip()]
     return kind(value)
 
 
@@ -152,6 +158,8 @@ def save_setting(key: str, value, path: Path | None = None) -> None:
         literal = "true" if value else "false"
     elif isinstance(value, (int, float)):
         literal = str(value)
+    elif isinstance(value, (list, tuple)):
+        literal = json.dumps([str(v) for v in value], ensure_ascii=False)  # a TOML array
     else:
         # JSON string escapes (\n, \", \\, \uXXXX) are valid in TOML basic strings, so
         # multi-line text such as personality notes is saved safely on one line.
