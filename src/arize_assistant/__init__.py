@@ -1,3 +1,3 @@
 """ARIZE — a private AI assistant with tools and long-term memory."""
 
-__version__ = "0.7.1"
+__version__ = "0.7.2"

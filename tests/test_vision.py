@@ -6,13 +6,99 @@ import httpx
 import pytest
 from test_arize import (  # noqa: F401 - fixtures are found by name
     FakeDesktop,
+    ScriptedModel,
     app_server,
+    call,
     make_ctx,
     memory,
     screen,
 )
 
-from arize_assistant.llm import LLMError, OllamaModel
+from arize_assistant.agent import CANT_SEE, SCREEN_QUESTION, Agent
+from arize_assistant.llm import LLMError, OllamaModel, Reply
+from arize_assistant.tools import mobile_registry
+
+# --- she looks instead of saying "I can't see your screen" --------------------------------
+
+
+@pytest.mark.parametrize(
+    "msg",
+    [
+        "do you see godot open?", "What's on my screen?", "can you see this",
+        "look at my screen and tell me what's wrong", "what am I looking at",
+        "Take a screenshot", "is the game running on the monitor?",
+        "Is Godot open on my PC?",
+    ],
+)  # fmt: skip
+def test_screen_questions_are_recognised(msg):
+    assert SCREEN_QUESTION.search(msg)
+
+
+@pytest.mark.parametrize("msg", ["hi", "write a poem", "what's the weather", "fix my code"])
+def test_other_messages_dont_trigger_a_look(msg):
+    assert not SCREEN_QUESTION.search(msg)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "I'm sorry, but I can't see your screen.", "I cannot view your display.",
+        "I don't have the ability to see your screen.",
+        "It seems there was an issue with looking at your screen.",
+    ],
+)  # fmt: skip
+def test_cant_see_replies_are_recognised(text):
+    assert CANT_SEE.search(text)
+
+
+def test_looks_first_for_screen_questions(screen, memory):  # noqa: F811
+    ctx, reg, _, _ = screen
+    ctx.vision = lambda png, q: "Godot is open with Main.tscn at (500, 400)."
+    model = ScriptedModel([Reply("Yes: Godot is open with Main.tscn.")])
+    events = []
+    agent = Agent(model, reg, memory, on_event=lambda *e: events.append(e[:2]))
+    assert agent.ask("What's on my screen right now?") == "Yes: Godot is open with Main.tscn."
+    sent = model.calls[0][0]
+    assert sent[-1]["role"] == "tool" and "Godot is open" in sent[-1]["content"]
+    assert sent[-2]["tool_calls"][0]["function"]["name"] == "look_at_screen"
+    assert events == [("tool", "look_at_screen"), ("result", "look_at_screen")]
+    assert len(model.calls) == 1
+
+
+def test_false_cant_see_is_corrected(screen, memory):  # noqa: F811
+    ctx, reg, _, _ = screen
+    ctx.vision = lambda png, q: "A browser showing a news site."
+    model = ScriptedModel(
+        [Reply("I'm sorry, I can't see your screen."), Reply("You're reading a news site.")]
+    )
+    agent = Agent(model, reg, memory)
+    assert agent.ask("thoughts on this article?") == "You're reading a news site."
+    assert all("can't see" not in str(m.get("content")) for m in agent.history)
+    assert "news site" in model.calls[1][0][-1]["content"]
+
+
+def test_no_extra_look_when_the_model_already_looked(screen, memory):  # noqa: F811
+    ctx, reg, _, _ = screen
+    looks = []
+    ctx.vision = lambda png, q: looks.append(q) or "A black screen."
+    model = ScriptedModel(
+        [
+            Reply("", [call("look_at_screen", question="?")]),
+            Reply("I can't see much on your screen."),
+        ]
+    )
+    agent = Agent(model, reg, memory)
+    assert agent.ask("thoughts?") == "I can't see much on your screen."
+    assert len(looks) == 1
+
+
+def test_phone_without_screen_tools_answers_normally(make_ctx, memory, monkeypatch):  # noqa: F811
+    from arize_assistant.tools import phone
+
+    monkeypatch.setattr(phone, "available", lambda: False)
+    model = ScriptedModel([Reply("I can't see your screen on the phone.")])
+    agent = Agent(model, mobile_registry(make_ctx()), memory)
+    assert agent.ask("what's on my screen?") == "I can't see your screen on the phone."
 
 
 def _ollama(handler):

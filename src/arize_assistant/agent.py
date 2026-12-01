@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
+import json
 import logging
 import re
 import threading
 from collections.abc import Callable
 from datetime import datetime
 
-from .llm import ChatModel, TokenHook
+from .llm import ChatModel, Reply, TokenHook, ToolCall
 from .memory import MemoryStore
 from .tools import ToolRegistry
 
@@ -72,6 +73,9 @@ it works. Keep .tscn files simple, or build nodes in code inside `_ready()`. A m
 script = ExtResource("1")
 """,
     "look_at_screen": """
+You CAN see the user's screen: `look_at_screen` takes a screenshot and describes it. When
+the user asks about their screen, a window, or anything they're looking at, call it first
+and answer from what it returns. Never say you can't see their screen.
 Screen control: use `look_at_screen` to see, then act with `click`, `press_keys`,
 `hold_keys`, `type_text` using the (x, y) 0-1000 positions it gives you. Use
 `focus_window` to bring a program forward first. Work in small steps and look again
@@ -98,6 +102,26 @@ EMPTY_ANSWER = (
     "I didn't get an answer back from the model. This usually means the conversation got "
     "too long for it to remember. Click **New chat** and ask again, or raise "
     "`context_length` in the settings file."
+)
+
+# Messages about what's on the screen: ARIZE looks before the model answers.
+SCREEN_QUESTION = re.compile(
+    r"\b(my|the|this|your) (screen|monitor|display|desktop)\b"
+    r"|\bon (my|the) (screen|monitor|display)\b"
+    r"|\bwhat (am i|i'm|im) (looking at|seeing|doing)\b"
+    r"|\b(can|do|could) you see\b"
+    r"|\bis \w+( \w+)? (open|running|showing) (on|in)\b"
+    r"|\blook at (this|that|it|my|the screen|what)\b"
+    r"|\bwhat'?s (open|on screen|showing)\b"
+    r"|\bscreenshot\b",
+    re.I,
+)
+# Replies where the model claims it can't see the screen.
+CANT_SEE = re.compile(
+    r"\b(can ?not|can't|cannot|unable to|don't have (the )?(ability|access)( to)?|"
+    r"not able to|no way to)\s+(see|view|access|look at)\b[^.]{0,40}\b(screen|display|monitor)"
+    r"|\bissue with looking at (your|the) screen",
+    re.I,
 )
 
 # Qwen3 models write a long hidden "thinking" section unless told not to.
@@ -247,18 +271,32 @@ class Agent:
         self.history.append({"role": "user", "content": message})
         system = {"role": "system", "content": self.system_prompt(message)}
         schemas = self.tools.schemas()
+        can_look = "look_at_screen" in self.tools.tools
+        looked = False
         try:
+            # Small models often answer "I can't see your screen" instead of using the
+            # tool, so for screen questions ARIZE looks first, before the model answers.
+            if can_look and SCREEN_QUESTION.search(message):
+                self._look(message)
+                looked = True
             for _ in range(self.max_steps):
                 self._check_stop()
                 reply = self._chat([system, *self.history], schemas, on_token)
                 if not reply.tool_calls:
                     text = strip_thinking(reply.content)
+                    if text and can_look and not looked and CANT_SEE.search(text):
+                        # It claimed it can't see without looking: look, then ask again.
+                        log.info("Model said it can't see the screen; looking for it")
+                        self._look(message)
+                        looked = True
+                        continue
                     if text:
                         self.history.append(reply.as_message())
                         return text
                     log.warning("Model gave an empty reply; asking it to answer")
                     return self._final(system, on_token, EMPTY_NOTE)
                 self.history.append(reply.as_message())
+                looked = looked or any(c.name == "look_at_screen" for c in reply.tool_calls)
                 for i, call in enumerate(reply.tool_calls):
                     if self._stop.is_set():
                         # Every tool call needs an answer, or the model gets confused later.
@@ -278,6 +316,20 @@ class Agent:
     def _check_stop(self) -> None:
         if self._stop.is_set():
             raise Stopped
+
+    def _look(self, question: str) -> None:
+        """Take a look at the screen on the model's behalf, as if it had asked to."""
+        self._check_stop()
+        call = ToolCall(
+            id=f"look_{len(self.history)}",
+            name="look_at_screen",
+            arguments=json.dumps({"question": question}),
+        )
+        self.history.append(Reply("", [call]).as_message())
+        self.on_event("tool", call.name, call.arguments)
+        output = self.tools.call(call.name, call.arguments)
+        self.on_event("result", call.name, output)
+        self.history.append(_tool_msg(call, output))
 
     def _final(self, system: dict, on_token: TokenHook | None, note: str) -> str:
         """Ask for a plain answer without tools. The note itself isn't kept in history."""
