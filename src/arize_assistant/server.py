@@ -16,6 +16,7 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from importlib import resources
 from itertools import count
+from pathlib import Path
 
 import httpx
 
@@ -65,6 +66,8 @@ class ArizeApp:
             # Unrestricted mode is a desktop feature; the phone edition never uses it.
             unrestricted=cfg.unrestricted and not mobile,
         )
+        self.agent.user_name = cfg.user_name
+        self.agent.personality = cfg.personality
         self.busy = threading.Lock()
         self.last_seen = time.monotonic()
         self._events: queue.Queue | None = None
@@ -99,6 +102,115 @@ class ArizeApp:
         self.cfg.unrestricted = on
         self.agent.set_unrestricted(on)
         save_setting("unrestricted", on, self.cfg.home / "config.toml")
+
+    # --- the Settings panel ----------------------------------------------------
+
+    @property
+    def _ui_path(self):
+        return self.cfg.home / "ui.json"
+
+    def ui_settings(self) -> dict:
+        try:
+            data = json.loads(self._ui_path.read_text(encoding="utf-8"))
+            return data if isinstance(data, dict) else {}
+        except (OSError, ValueError):
+            return {}
+
+    def settings(self) -> dict:
+        c = self.cfg
+        return {
+            "ai": {
+                "model": c.model,
+                "vision_model": c.vision_model,
+                "think": c.think,
+                "context_length": c.context_length,
+                "max_steps": self.agent.base_steps,
+                "unrestricted": self.agent.unrestricted,
+                "workspace": str(self.agent.tools.ctx.workspace),
+                "godot_path": c.godot_path,
+                "control_minutes": c.control_minutes,
+                "user_name": c.user_name,
+                "personality": c.personality,
+            },
+            "ui": self.ui_settings(),
+            "mobile": self.mobile,
+        }
+
+    def apply_settings(self, changes: dict) -> dict[str, str]:
+        """Apply and save the given settings. Returns {setting: problem} for any refused."""
+        errors: dict[str, str] = {}
+        agent, ctx, model = self.agent, self.agent.tools.ctx, self.agent.model
+
+        def save(key, value):
+            setattr(self.cfg, key, value)
+            save_setting(key, value, self.cfg.home / "config.toml")
+
+        for key, value in changes.items():
+            try:
+                if key == "ui":
+                    if not isinstance(value, dict) or len(json.dumps(value)) > 20_000:
+                        raise ValueError("bad appearance settings")
+                    merged = {**self.ui_settings(), **value}
+                    self._ui_path.parent.mkdir(parents=True, exist_ok=True)
+                    self._ui_path.write_text(json.dumps(merged, indent=2), encoding="utf-8")
+                elif key in ("model", "vision_model"):
+                    value = str(value).strip()
+                    if not (MODEL_NAME.match(value) or (key == "vision_model" and not value)):
+                        raise ValueError("that isn't a valid model name")
+                    if key == "model":
+                        model.model = value
+                    save(key, value)
+                elif key == "think":
+                    agent.think = bool(value)
+                    if hasattr(model, "think"):
+                        model.think = bool(value)
+                    save(key, bool(value))
+                elif key == "context_length":
+                    value = int(value)
+                    if not 2048 <= value <= 262144:
+                        raise ValueError("must be between 2048 and 262144")
+                    if hasattr(model, "context_length"):
+                        model.context_length = value
+                    save(key, value)
+                elif key == "max_steps":
+                    value = int(value)
+                    if not 0 <= value <= 10000:
+                        raise ValueError("must be between 0 (no limit) and 10000")
+                    agent.set_max_steps(value)
+                    save(key, value)
+                elif key == "unrestricted":
+                    if self.mobile:
+                        raise ValueError("unrestricted mode is only on the desktop")
+                    self.set_unrestricted(bool(value))
+                elif key == "workspace":
+                    path = Path(str(value)).expanduser()
+                    if not path.is_dir():
+                        raise ValueError("that folder doesn't exist")
+                    ctx.workspace = path.resolve()
+                    save(key, str(value))
+                elif key == "godot_path":
+                    value = str(value).strip()
+                    if value and not Path(value).expanduser().is_file():
+                        raise ValueError("no program at that path")
+                    ctx.godot_path = value
+                    save(key, value)
+                elif key == "control_minutes":
+                    value = float(value)
+                    if not 1 <= value <= 480:
+                        raise ValueError("must be between 1 and 480 minutes")
+                    ctx.control_minutes = value
+                    save(key, value)
+                elif key in ("user_name", "personality"):
+                    value = str(value)
+                    if len(value) > (60 if key == "user_name" else 4000):
+                        raise ValueError("that's too long")
+                    setattr(agent, key, value)
+                    save(key, value)
+                else:
+                    raise ValueError("unknown setting")
+            except (TypeError, ValueError) as exc:
+                errors[key] = str(exc)
+        return errors
 
     def stop(self) -> None:
         """The Stop button: stop at the next safe point and deny anything waiting."""
@@ -257,6 +369,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(updater.check(self.app.cfg.update_repo))
         if path == "/api/models":
             return self._json(self.app.models())
+        if path == "/api/settings":
+            return self._json(self.app.settings())
         if path == "/api/memories":
             mems = self.app.memory.all()
             return self._json([{"id": m.id, "text": m.text, "created": m.created} for m in mems])
@@ -276,6 +390,9 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/confirm":
             ok = self.app.answer_confirm(str(body.get("id")), bool(body.get("allow")))
             return self._json({"ok": ok})
+        if path == "/api/settings":
+            errors = self.app.apply_settings(body)
+            return self._json({"ok": not errors, "errors": errors, "settings": self.app.settings()})
         if path == "/api/update":
             if self.app.mobile:
                 return self._json({"error": "On the phone, run the install command in Termux"}, 403)

@@ -5,6 +5,7 @@ Environment variables win over the file, and the file wins over the defaults.
 
 from __future__ import annotations
 
+import json
 import os
 import re
 import sys
@@ -33,7 +34,7 @@ context_length = 16384
 # Only needed for hosted services; local servers ignore it.
 api_key = ""
 
-# How many tool steps ARIZE may take for a single message.
+# How many tool steps ARIZE may take for a single message (0 = no limit).
 max_steps = 30
 
 # Ask before writing files or running commands. Set to false at your own risk.
@@ -76,6 +77,8 @@ class Config:
     confirm_actions: bool = True
     unrestricted: bool = False
     update_repo: str = "SnyperWolfe/ARIZE"  # the GitHub repo updates come from
+    user_name: str = ""  # what ARIZE calls you
+    personality: str = ""  # your instructions for how ARIZE talks and behaves
     workspace: str = "~"
     think: bool = False
     vision_model: str = ""
@@ -150,7 +153,9 @@ def save_setting(key: str, value, path: Path | None = None) -> None:
     elif isinstance(value, (int, float)):
         literal = str(value)
     else:
-        literal = '"' + str(value).replace("\\", "\\\\").replace('"', '\\"') + '"'
+        # JSON string escapes (\n, \", \\, \uXXXX) are valid in TOML basic strings, so
+        # multi-line text such as personality notes is saved safely on one line.
+        literal = json.dumps(str(value), ensure_ascii=False)
     text = path.read_text(encoding="utf-8") if path.exists() else ""
     line = f"{key} = {literal}"
     if re.search(rf"(?m)^{re.escape(key)}\s*=", text):

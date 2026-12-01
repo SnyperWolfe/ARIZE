@@ -71,7 +71,7 @@ def build_agent(cfg: Config, yes: bool = False) -> Agent:
         vision=lambda png, q: model.look(png, q, cfg.vision_model),
         confirm_actions=cfg.confirm_actions and not yes,
     )
-    return Agent(
+    agent = Agent(
         model,
         default_registry(ctx),
         memory,
@@ -80,6 +80,9 @@ def build_agent(cfg: Config, yes: bool = False) -> Agent:
         think=cfg.think,
         unrestricted=cfg.unrestricted,
     )
+    agent.user_name = cfg.user_name
+    agent.personality = cfg.personality
+    return agent
 
 
 def print_memories(memory: MemoryStore) -> None:

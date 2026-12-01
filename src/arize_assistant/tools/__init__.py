@@ -8,6 +8,7 @@ from .base import Confirm, Tool, ToolContext, ToolError, ToolRegistry, Vision
 ALL_TOOLS: list[Tool] = [
     *web.TOOLS,
     *files.TOOLS,
+    *files.BUILD_TOOLS,
     *memory_tools.TOOLS,
     *godot.TOOLS,
     *screen.TOOLS,

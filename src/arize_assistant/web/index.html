@@ -7,33 +7,52 @@
 <link rel="icon" href="/icon.png">
 <style>
   :root {
+    --c-rgb: 70, 220, 255;            /* the theme color, set from Settings */
+    --cyan: rgb(var(--c-rgb));
+    --cyan-soft: rgba(var(--c-rgb), 0.55);
     --bg: #04070c;
     --panel: rgba(14, 26, 38, 0.72);
-    --line: rgba(80, 210, 255, 0.18);
-    --cyan: #46dcff;
-    --cyan-soft: rgba(70, 220, 255, 0.55);
+    --line: rgba(var(--c-rgb), 0.18);
     --amber: #ffb547;
     --red: #ff5a6a;
     --text: #d8f3ff;
-    --muted: #6f8ea0;
+    --muted: #7393a5;
     --hud: "Bahnschrift", "DIN Alternate", "Segoe UI", system-ui, sans-serif;
     --mono: "Cascadia Mono", "Consolas", "SF Mono", ui-monospace, monospace;
+    --fs: 15px;
     --accent: var(--cyan);
   }
   * { box-sizing: border-box; }
   html, body { height: 100%; margin: 0; }
-  body {
+  body { color: var(--text); font: var(--fs)/1.55 "Segoe UI", system-ui, sans-serif; overflow: hidden;
+         background: var(--bg); }
+  body.bg-scanlines {
     background:
-      radial-gradient(ellipse at 28% 40%, rgba(40, 140, 200, 0.16), transparent 60%),
-      linear-gradient(rgba(70, 220, 255, 0.035) 1px, transparent 1px) 0 0 / 100% 4px,
+      radial-gradient(ellipse at 28% 40%, rgba(var(--c-rgb), 0.13), transparent 60%),
+      linear-gradient(rgba(var(--c-rgb), 0.035) 1px, transparent 1px) 0 0 / 100% 4px,
       var(--bg);
-    color: var(--text);
-    font: 15px/1.55 "Segoe UI", system-ui, sans-serif;
-    overflow: hidden;
+  }
+  body.bg-nebula {
+    background:
+      radial-gradient(ellipse at 22% 30%, rgba(var(--c-rgb), 0.22), transparent 55%),
+      radial-gradient(ellipse at 80% 75%, rgba(150, 80, 255, 0.16), transparent 55%),
+      radial-gradient(ellipse at 60% 10%, rgba(255, 90, 160, 0.08), transparent 45%),
+      var(--bg);
+  }
+  body.bg-starfield {
+    background:
+      radial-gradient(1px 1px at 20px 30px, rgba(255, 255, 255, 0.7), transparent),
+      radial-gradient(1px 1px at 90px 120px, rgba(var(--c-rgb), 0.8), transparent),
+      radial-gradient(1.5px 1.5px at 160px 60px, rgba(255, 255, 255, 0.5), transparent),
+      radial-gradient(1px 1px at 230px 170px, rgba(255, 255, 255, 0.6), transparent),
+      radial-gradient(ellipse at 28% 40%, rgba(var(--c-rgb), 0.1), transparent 60%),
+      var(--bg);
+    background-size: 260px 210px, 260px 210px, 260px 210px, 260px 210px, 100% 100%, 100% 100%;
   }
   body.state-tool { --accent: var(--amber); }
   body.state-listening { --accent: var(--red); }
-  button { font: inherit; color: inherit; cursor: pointer; }
+  button, input, select, textarea { font: inherit; color: inherit; }
+  button { cursor: pointer; }
 
   .app { display: grid; grid-template-columns: minmax(300px, 38%) 1fr; height: 100vh; }
 
@@ -50,38 +69,57 @@
   .brand small { display: block; letter-spacing: 0.25em; font-size: 10px; color: var(--muted); }
   .core { width: min(78%, 360px); aspect-ratio: 1; position: relative; }
   .core svg { width: 100%; height: 100%; overflow: visible; }
-  .core .r { fill: none; stroke: var(--accent); transform-origin: 200px 200px;
+  .art { display: none; }
+  body[data-core="reactor"] .art-reactor, body[data-core="halo"] .art-halo,
+  body[data-core="hex"] .art-hex, body[data-core="wave"] .art-wave,
+  body[data-core="minimal"] .art-minimal { display: inline; }
+  /* No ".core" ancestor: the art is drawn once in <defs> and reused with <use>, and the
+     copies only pick up rules that match the original. */
+  .r { fill: none; stroke: var(--accent); transform-origin: 200px 200px;
              transition: stroke 0.4s; filter: drop-shadow(0 0 6px var(--accent)); }
   .r1 { stroke-width: 7; stroke-dasharray: 26 14; animation: spin 40s linear infinite; }
   .r2 { stroke-width: 1.5; opacity: 0.6; }
   .r3 { stroke-width: 11; stroke-dasharray: 150 70; animation: spin 18s linear infinite reverse; }
   .r4 { stroke-width: 2; stroke-dasharray: 3 9; opacity: 0.8; animation: spin 60s linear infinite; }
   .r5 { stroke-width: 5; }
-  .mark { fill: none; stroke: #e6fbff; stroke-width: 6; stroke-linejoin: round;
+  .h1 { stroke-width: 2.5; }
+  .h2 { stroke-width: 1.5; stroke-dasharray: 2 7; animation: spin 30s linear infinite; }
+  .h3 { stroke-width: 5; opacity: 0.75; }
+  .hx1 { stroke-width: 5; animation: spin 50s linear infinite; }
+  .hx2 { stroke-width: 3; stroke-dasharray: 40 18; animation: spin 26s linear infinite reverse; }
+  .hx3 { stroke-width: 2; opacity: 0.7; animation: spin 70s linear infinite; }
+  .w0 { stroke-width: 5; }
+  .ripple { stroke-width: 3; opacity: 0; animation: ripple 3.6s ease-out infinite; }
+  .ripple.d2 { animation-delay: 1.2s; } .ripple.d3 { animation-delay: 2.4s; }
+  .m1 { stroke-width: 1.5; opacity: 0.6; }
+  .mark { fill: none; stroke: #eefcff; stroke-width: 6; stroke-linejoin: round;
           filter: drop-shadow(0 0 8px var(--accent)); }
   .glow { fill: var(--accent); opacity: 0.22; transform-origin: 200px 200px;
           animation: breathe 4s ease-in-out infinite; transition: fill 0.4s; }
-  body.state-thinking .r1 { animation-duration: 6s; }
-  body.state-thinking .r3 { animation-duration: 2.4s; }
+  body.state-thinking .r1, body.state-thinking .hx1 { animation-duration: 6s; }
+  body.state-thinking .r3, body.state-thinking .hx2, body.state-thinking .h2 { animation-duration: 2.4s; }
+  body.state-thinking .ripple { animation-duration: 1.4s; }
   body.state-thinking .glow { animation-duration: 1.1s; opacity: 0.4; }
-  body.state-tool .r3 { animation-duration: 3s; }
+  body.state-tool .r3, body.state-tool .hx2 { animation-duration: 3s; }
   body.state-speaking .glow { animation-duration: 0.6s; opacity: 0.45; }
   body.state-listening .glow { animation-duration: 0.9s; opacity: 0.45; }
   @keyframes spin { to { transform: rotate(360deg); } }
   @keyframes breathe { 50% { transform: scale(1.35); opacity: 0.06; } }
+  @keyframes ripple { 0% { transform: scale(0.45); opacity: 0.9; } 100% { transform: scale(1.55); opacity: 0; } }
 
   .status {
     margin-top: 26px; font-family: var(--hud); letter-spacing: 0.35em; font-size: 13px;
     color: var(--accent); text-shadow: 0 0 10px var(--accent); text-transform: uppercase;
     text-align: center; min-height: 1.6em; transition: color 0.4s;
   }
-  .model { color: var(--muted); font-family: var(--mono); font-size: 11px; margin-top: 6px; }
+  .model { color: var(--muted); font-family: var(--mono); font-size: 11px; margin-top: 6px; text-align: center; }
   .hudlog {
     position: absolute; left: 24px; right: 24px; bottom: 18px; font-family: var(--mono);
     font-size: 11px; color: var(--muted); max-height: 22vh; overflow: hidden;
     display: flex; flex-direction: column; justify-content: flex-end;
     mask-image: linear-gradient(transparent, #000 40%);
   }
+  body.no-hud .hudlog { display: none; }
   .hudlog div { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .hudlog .ok { color: #6fe3a7; }
   .hudlog .err { color: var(--red); }
@@ -89,7 +127,7 @@
   /* ---- right: conversation ---- */
   .chat-side { display: flex; flex-direction: column; min-width: 0; height: 100vh; }
   .topbar {
-    display: flex; justify-content: flex-end; gap: 8px; padding: 14px 20px;
+    display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px; padding: 14px 20px;
     border-bottom: 1px solid var(--line);
   }
   .chip {
@@ -99,7 +137,7 @@
   }
   .chip:hover { border-color: var(--cyan); color: var(--cyan); }
   .chip[aria-pressed="true"] { border-color: var(--cyan); color: var(--cyan);
-                                box-shadow: 0 0 10px rgba(70, 220, 255, 0.25) inset; }
+                                box-shadow: 0 0 10px rgba(var(--c-rgb), 0.25) inset; }
 
   .messages { flex: 1; overflow-y: auto; padding: 28px clamp(16px, 4vw, 48px); }
   .messages::-webkit-scrollbar { width: 8px; }
@@ -112,8 +150,9 @@
 
   .msg { max-width: 760px; margin: 0 auto 18px; }
   .msg.user .bubble {
-    margin-left: auto; width: fit-content; max-width: 85%; background: rgba(70, 220, 255, 0.09);
+    margin-left: auto; width: fit-content; max-width: 85%; background: rgba(var(--c-rgb), 0.09);
     border: 1px solid var(--line); border-radius: 14px 14px 4px 14px; padding: 10px 14px;
+    white-space: pre-wrap;
   }
   .msg.bot .bubble { border-left: 2px solid var(--cyan); padding: 2px 0 2px 16px; }
   .msg.bot .who { font-family: var(--hud); letter-spacing: 0.3em; font-size: 11px;
@@ -122,7 +161,7 @@
   .bubble p { margin: 0 0 10px; } .bubble p:last-child { margin-bottom: 0; }
   .bubble pre { background: rgba(0, 0, 0, 0.45); border: 1px solid var(--line); border-radius: 8px;
                 padding: 10px 12px; overflow-x: auto; font: 13px/1.45 var(--mono); }
-  .bubble code { font-family: var(--mono); font-size: 0.92em; background: rgba(70, 220, 255, 0.1);
+  .bubble code { font-family: var(--mono); font-size: 0.92em; background: rgba(var(--c-rgb), 0.1);
                  padding: 1px 5px; border-radius: 4px; }
   .bubble pre code { background: none; padding: 0; }
   .bubble a { color: var(--cyan); }
@@ -138,12 +177,12 @@
     background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 8px;
     backdrop-filter: blur(8px);
   }
-  .inputrow:focus-within { border-color: var(--cyan-soft); box-shadow: 0 0 18px rgba(70, 220, 255, 0.12); }
-  textarea {
+  .inputrow:focus-within { border-color: var(--cyan-soft); box-shadow: 0 0 18px rgba(var(--c-rgb), 0.12); }
+  #input {
     flex: 1; resize: none; border: 0; outline: 0; background: transparent; color: var(--text);
-    font: inherit; padding: 8px 6px; max-height: 180px; min-height: 24px;
+    padding: 8px 6px; max-height: 180px; min-height: 24px;
   }
-  textarea::placeholder { color: var(--muted); }
+  #input::placeholder { color: var(--muted); }
   .icon-btn {
     width: 40px; height: 40px; border-radius: 12px; border: 1px solid var(--line);
     background: transparent; display: grid; place-items: center; flex: none;
@@ -152,40 +191,41 @@
   .icon-btn.send { background: var(--cyan); color: #022; border-color: var(--cyan); }
   .icon-btn.send:disabled { opacity: 0.35; cursor: default; }
   .icon-btn.send.stop { background: rgba(255, 90, 106, 0.14); color: #ff8a96; border-color: rgba(255, 138, 150, 0.6); }
-  .chip.danger[aria-pressed="true"] { border-color: #ff8a96; color: #ff8a96;
-    box-shadow: 0 0 10px rgba(255, 90, 106, 0.25) inset; }
-  .badge { position: absolute; top: 64px; left: 24px; font-family: var(--hud); font-size: 11px;
-    letter-spacing: 0.24em; color: #ff8a96; border: 1px solid rgba(255, 138, 150, 0.6);
-    border-radius: 999px; padding: 3px 10px; }
-  .dialog.danger { border-color: rgba(255, 138, 150, 0.5); }
-  .dialog.danger h2 { color: #ff8a96; }
-  .dialog ul { margin: 0 0 18px; padding-left: 20px; } .dialog li { margin-bottom: 6px; }
-  .chip.new { border-color: var(--cyan); color: #022; background: var(--cyan);
-    box-shadow: 0 0 14px rgba(70, 220, 255, 0.45); }
-  .uplog { max-height: 180px; overflow: auto; }
-  .btn.cyan { background: var(--cyan); color: #022; border-color: var(--cyan); font-weight: 600; }
-  .btn.red { background: #ff5a6a; color: #1c0005; border-color: #ff5a6a; font-weight: 600; }
   .icon-btn.mic.on { border-color: var(--red); color: var(--red); box-shadow: 0 0 12px rgba(255, 90, 106, 0.4); }
   .icon-btn svg { width: 20px; height: 20px; }
   .hint { max-width: 760px; margin: 6px auto 0; color: var(--muted); font-size: 11px; text-align: center; }
+  .chip.danger[aria-pressed="true"] { border-color: #ff8a96; color: #ff8a96;
+    box-shadow: 0 0 10px rgba(255, 90, 106, 0.25) inset; }
+  .chip.new { border-color: var(--cyan); color: #022; background: var(--cyan);
+    box-shadow: 0 0 14px rgba(var(--c-rgb), 0.45); }
+  .badge { position: absolute; top: 64px; left: 24px; font-family: var(--hud); font-size: 11px;
+    letter-spacing: 0.24em; color: #ff8a96; border: 1px solid rgba(255, 138, 150, 0.6);
+    border-radius: 999px; padding: 3px 10px; }
 
   /* ---- dialogs ---- */
   .overlay { position: fixed; inset: 0; background: rgba(2, 5, 9, 0.7); display: none;
              align-items: center; justify-content: center; padding: 16px; z-index: 10;
              backdrop-filter: blur(3px); }
   .overlay.open { display: flex; }
-  .dialog { width: min(560px, 100%); max-height: 80vh; overflow: auto; background: #0a141e;
+  .dialog { width: min(560px, 100%); max-height: 84vh; overflow: auto; background: #0a141e;
             border: 1px solid var(--line); border-radius: 16px; padding: 22px;
-            box-shadow: 0 0 40px rgba(70, 220, 255, 0.12); }
+            box-shadow: 0 0 40px rgba(var(--c-rgb), 0.12); }
   .dialog h2 { font-family: var(--hud); font-weight: 400; letter-spacing: 0.2em; font-size: 15px;
                margin: 0 0 14px; color: var(--cyan); text-transform: uppercase; }
   .dialog.warn h2 { color: var(--amber); }
+  .dialog.danger { border-color: rgba(255, 138, 150, 0.5); }
+  .dialog.danger h2 { color: #ff8a96; }
+  .dialog ul { margin: 0 0 18px; padding-left: 20px; } .dialog li { margin-bottom: 6px; }
   .dialog pre { white-space: pre-wrap; word-break: break-word; font: 13px/1.5 var(--mono);
                 background: rgba(0, 0, 0, 0.4); border: 1px solid var(--line); border-radius: 8px;
                 padding: 12px; margin: 0 0 18px; }
+  .uplog { max-height: 180px; overflow: auto; }
   .actions { display: flex; justify-content: flex-end; gap: 10px; }
   .btn { border: 1px solid var(--line); background: transparent; border-radius: 10px; padding: 8px 18px; }
+  .btn:hover { border-color: var(--cyan); }
   .btn.primary { background: var(--amber); color: #201300; border-color: var(--amber); font-weight: 600; }
+  .btn.cyan { background: var(--cyan); color: #022; border-color: var(--cyan); font-weight: 600; }
+  .btn.red { background: #ff5a6a; color: #1c0005; border-color: #ff5a6a; font-weight: 600; }
   .memlist { list-style: none; padding: 0; margin: 0 0 16px; }
   .memlist li { display: flex; gap: 10px; align-items: flex-start; padding: 10px 0;
                 border-bottom: 1px solid var(--line); }
@@ -195,6 +235,63 @@
   .memlist button:hover { color: var(--red); }
   .empty { color: var(--muted); }
 
+  /* ---- settings ---- */
+  .dialog.settings { width: min(820px, 100%); height: min(640px, 88vh); padding: 0; display: flex;
+                     flex-direction: column; overflow: hidden; }
+  .set-head { display: flex; align-items: center; justify-content: space-between; padding: 18px 22px;
+              border-bottom: 1px solid var(--line); }
+  .set-head h2 { margin: 0; }
+  .set-body { flex: 1; display: grid; grid-template-columns: 180px 1fr; min-height: 0; }
+  .tabs { border-right: 1px solid var(--line); padding: 12px; display: flex; flex-direction: column; gap: 4px; }
+  .tabs button { text-align: left; border: 0; background: none; border-radius: 10px; padding: 10px 12px;
+                 color: var(--muted); font-weight: 500; }
+  .tabs button:hover { color: var(--text); }
+  .tabs button[aria-selected="true"] { background: rgba(var(--c-rgb), 0.12); color: var(--cyan); }
+  .panes { overflow-y: auto; padding: 18px 22px 26px; }
+  .pane { display: none; } .pane.on { display: block; }
+  .pane h3 { margin: 0 0 4px; font-family: var(--hud); font-weight: 400; letter-spacing: 0.16em;
+             font-size: 12px; color: var(--muted); text-transform: uppercase; }
+  .field { margin: 0 0 20px; }
+  .field > label, .field > .label { display: block; font-weight: 600; margin-bottom: 6px; }
+  .field .note { color: var(--muted); font-size: 12.5px; margin: 6px 0 0; }
+  .field input[type="text"], .field input[type="number"], .field select, .field textarea {
+    width: 100%; background: rgba(0, 0, 0, 0.35); border: 1px solid var(--line); border-radius: 10px;
+    padding: 9px 12px; outline: 0; }
+  .field textarea { resize: vertical; min-height: 110px; line-height: 1.5; }
+  .field input:focus, .field select:focus, .field textarea:focus { border-color: var(--cyan-soft); }
+  .field select option { background: #0a141e; }
+  .swatches { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+  .swatch { width: 36px; height: 36px; border-radius: 50%; border: 2px solid transparent; padding: 0; }
+  .swatch[aria-checked="true"] { border-color: #fff; box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.15); }
+  .swatches input[type="color"] { width: 44px; height: 36px; border: 1px solid var(--line);
+                                  border-radius: 10px; background: none; padding: 2px; }
+  .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 10px; }
+  .card { border: 1px solid var(--line); background: rgba(0, 0, 0, 0.25); border-radius: 12px;
+          padding: 10px; display: flex; flex-direction: column; align-items: center; gap: 6px; }
+  .card svg { width: 64px; height: 64px; }
+  .card[aria-checked="true"] { border-color: var(--cyan); background: rgba(var(--c-rgb), 0.1);
+                               color: var(--cyan); }
+  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; flex-wrap: wrap; }
+  .seg button { border: 0; background: none; padding: 8px 14px; color: var(--muted); }
+  .seg button + button { border-left: 1px solid var(--line); }
+  .seg button[aria-checked="true"] { background: rgba(var(--c-rgb), 0.14); color: var(--cyan); }
+  .row { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+  .switch { width: 48px; height: 28px; border-radius: 14px; border: 1px solid var(--line);
+            background: rgba(0, 0, 0, 0.4); position: relative; flex: none; }
+  .switch::after { content: ""; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px;
+                   border-radius: 50%; background: var(--muted); transition: transform 0.2s; }
+  .switch[aria-checked="true"] { background: rgba(var(--c-rgb), 0.3); border-color: var(--cyan); }
+  .switch[aria-checked="true"]::after { transform: translateX(20px); background: var(--cyan); }
+  .switch.danger[aria-checked="true"] { background: rgba(255, 90, 106, 0.3); border-color: #ff8a96; }
+  .switch.danger[aria-checked="true"]::after { background: #ff8a96; }
+  .slider { display: flex; align-items: center; gap: 12px; }
+  .slider input { flex: 1; accent-color: var(--cyan); }
+  .slider output { min-width: 3.5em; text-align: right; font-family: var(--mono); color: var(--muted); }
+  .presets { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+  .err-msg { color: #ff8a96; font-size: 12.5px; margin: 6px 0 0; }
+  .saved { color: #6fe3a7; font-size: 12px; font-family: var(--mono); opacity: 0; transition: opacity 0.3s; }
+  .saved.show { opacity: 1; }
+
   @media (max-width: 760px) {
     .app { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }
     .core-side { border-right: 0; border-bottom: 1px solid var(--line); flex-direction: row;
@@ -202,30 +299,69 @@
     .brand { position: static; font-size: 16px; }
     .core { width: 64px; }
     .status { margin: 0; font-size: 11px; text-align: left; white-space: nowrap; letter-spacing: 0.2em; }
-    .model, .hudlog { display: none; }
+    .model, .hudlog, .badge { display: none; }
     .chat-side { height: auto; min-height: 0; }
-    .app { height: 100vh; }
     .greeting { margin-top: 8vh; }
+    .set-body { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }
+    .tabs { flex-direction: row; overflow-x: auto; border-right: 0; border-bottom: 1px solid var(--line); }
   }
-  @media (prefers-reduced-motion: reduce) {
-    * { animation: none !important; }
-  }
+  body.no-motion *, body.no-motion *::after { animation: none !important; transition: none !important; }
+  @media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
 </style>
 </head>
-<body class="state-idle">
+<body class="state-idle bg-scanlines" data-core="reactor">
+<svg width="0" height="0" style="position: absolute" aria-hidden="true">
+  <defs>
+    <g id="art-reactor">
+      <circle class="glow" cx="200" cy="200" r="70"/>
+      <circle class="r r1" cx="200" cy="200" r="186"/>
+      <circle class="r r2" cx="200" cy="200" r="160"/>
+      <circle class="r r3" cx="200" cy="200" r="134"/>
+      <circle class="r r4" cx="200" cy="200" r="104"/>
+      <circle class="r r5" cx="200" cy="200" r="66"/>
+      <path class="mark" d="M200 152 L242 232 L158 232 Z M178 208 H222"/>
+    </g>
+    <g id="art-halo">
+      <circle class="glow" cx="200" cy="200" r="118"/>
+      <circle class="r h1" cx="200" cy="200" r="176"/>
+      <circle class="r h2" cx="200" cy="200" r="148"/>
+      <circle class="r h3" cx="200" cy="200" r="96"/>
+      <path class="mark" d="M200 152 L242 232 L158 232 Z M178 208 H222"/>
+    </g>
+    <g id="art-hex">
+      <circle class="glow" cx="200" cy="200" r="64"/>
+      <polygon class="r hx1" points="355.9,290 200,380 44.1,290 44.1,110 200,20 355.9,110"/>
+      <polygon class="r hx2" points="321.2,270 200,340 78.8,270 78.8,130 200,60 321.2,130"/>
+      <polygon class="r hx3" points="286.6,250 200,300 113.4,250 113.4,150 200,100 286.6,150"/>
+      <path class="mark" d="M200 152 L242 232 L158 232 Z M178 208 H222"/>
+    </g>
+    <g id="art-wave">
+      <circle class="glow" cx="200" cy="200" r="70"/>
+      <circle class="r ripple" cx="200" cy="200" r="150"/>
+      <circle class="r ripple d2" cx="200" cy="200" r="150"/>
+      <circle class="r ripple d3" cx="200" cy="200" r="150"/>
+      <circle class="r w0" cx="200" cy="200" r="72"/>
+      <path class="mark" d="M200 152 L242 232 L158 232 Z M178 208 H222"/>
+    </g>
+    <g id="art-minimal">
+      <circle class="glow" cx="200" cy="200" r="90"/>
+      <circle class="r m1" cx="200" cy="200" r="150"/>
+      <path class="mark" d="M200 132 L272 268 L128 268 Z M164 228 H236" style="stroke-width: 9"/>
+    </g>
+  </defs>
+</svg>
+
 <div class="app">
   <section class="core-side" aria-label="ARIZE status">
     <div class="brand">ARIZE<small>PERSONAL ASSISTANT</small></div>
     <div class="badge" id="badge" hidden>UNRESTRICTED</div>
     <div class="core" aria-hidden="true">
       <svg viewBox="0 0 400 400">
-        <circle class="glow" cx="200" cy="200" r="70"/>
-        <circle class="r r1" cx="200" cy="200" r="186"/>
-        <circle class="r r2" cx="200" cy="200" r="160"/>
-        <circle class="r r3" cx="200" cy="200" r="134"/>
-        <circle class="r r4" cx="200" cy="200" r="104"/>
-        <circle class="r r5" cx="200" cy="200" r="66"/>
-        <path class="mark" d="M200 152 L242 232 L158 232 Z M178 208 H222"/>
+        <use class="art art-reactor" href="#art-reactor"/>
+        <use class="art art-halo" href="#art-halo"/>
+        <use class="art art-hex" href="#art-hex"/>
+        <use class="art art-wave" href="#art-wave"/>
+        <use class="art art-minimal" href="#art-minimal"/>
       </svg>
     </div>
     <div>
@@ -241,6 +377,7 @@
       <button class="chip" id="voiceBtn" aria-pressed="false" title="Read answers out loud">Voice off</button>
       <button class="chip" id="updBtn" title="Check for a newer ARIZE">Update</button>
       <button class="chip" id="memBtn">Memories</button>
+      <button class="chip" id="setBtn">⚙ Settings</button>
       <button class="chip" id="newBtn">New chat</button>
     </div>
     <div class="messages" id="messages" aria-live="polite">
@@ -250,7 +387,7 @@
         <div class="suggestions">
           <button class="chip" data-q="What's in the news today?">Today's news</button>
           <button class="chip" data-q="What do you remember about me?">What do you know about me?</button>
-          <button class="chip" data-q="What files are in my Documents folder?">My documents</button>
+          <button class="chip" data-q="Build me a small to-do list website in a new folder called todo-app, then open it.">Build something</button>
         </div>
       </div>
     </div>
@@ -285,7 +422,7 @@
     <h2 id="freeTitle">Turn on unrestricted mode?</h2>
     <ul>
       <li>ARIZE won't ask before writing or deleting files, running commands, or using your mouse and keyboard.</li>
-      <li>She can work in any folder on this computer, and take up to 100 steps per message.</li>
+      <li>She can work in any folder on this computer, and take at least 100 steps per message.</li>
       <li>Small AI models make mistakes: keep backups of anything important.</li>
       <li>To stop her at any time, click the red stop button, or move the mouse into a corner of the screen.</li>
       <li>Everything she does is written to <code>.arize/actions.log</code> in your home folder.</li>
@@ -317,6 +454,143 @@
   </div>
 </div>
 
+<!-- SETTINGS -->
+<div class="overlay" id="setBox" role="dialog" aria-modal="true" aria-labelledby="setTitle">
+  <div class="dialog settings">
+    <div class="set-head">
+      <h2 id="setTitle">Settings</h2>
+      <div style="display: flex; align-items: center; gap: 14px">
+        <span class="saved" id="savedNote">Saved</span>
+        <button class="btn" id="setClose">Done</button>
+      </div>
+    </div>
+    <div class="set-body">
+      <div class="tabs" role="tablist" aria-label="Settings sections">
+        <button role="tab" aria-selected="true" data-pane="look">Appearance</button>
+        <button role="tab" aria-selected="false" data-pane="voice">Voice</button>
+        <button role="tab" aria-selected="false" data-pane="persona">Personality</button>
+        <button role="tab" aria-selected="false" data-pane="ai">AI</button>
+        <button role="tab" aria-selected="false" data-pane="powers">Powers</button>
+      </div>
+      <div class="panes">
+        <!-- Appearance -->
+        <section class="pane on" id="pane-look" role="tabpanel">
+          <div class="field">
+            <div class="label">Color</div>
+            <div class="swatches" id="swatches" role="radiogroup" aria-label="Color"></div>
+          </div>
+          <div class="field">
+            <div class="label">Core art</div>
+            <div class="cards" id="coreCards" role="radiogroup" aria-label="Core art"></div>
+          </div>
+          <div class="field">
+            <div class="label">Background</div>
+            <div class="seg" id="bgSeg" role="radiogroup" aria-label="Background"></div>
+          </div>
+          <div class="field">
+            <div class="label">Text size</div>
+            <div class="seg" id="sizeSeg" role="radiogroup" aria-label="Text size"></div>
+          </div>
+          <div class="field row"><span id="lblMotion">Animations</span>
+            <button class="switch" id="motionSw" role="switch" aria-labelledby="lblMotion"></button></div>
+          <div class="field row"><span id="lblHud">Activity log under the core</span>
+            <button class="switch" id="hudSw" role="switch" aria-labelledby="lblHud"></button></div>
+        </section>
+
+        <!-- Voice -->
+        <section class="pane" id="pane-voice" role="tabpanel">
+          <div class="field row"><span id="lblSpeak">Read answers out loud</span>
+            <button class="switch" id="speakSw" role="switch" aria-labelledby="lblSpeak"></button></div>
+          <div class="field">
+            <label for="voiceSel">Voice</label>
+            <select id="voiceSel"></select>
+            <p class="note">These are the voices installed on this computer. Windows can add more in Settings › Time &amp; language › Speech.</p>
+          </div>
+          <div class="field"><label for="rate">Speed</label>
+            <div class="slider"><input type="range" id="rate" min="0.5" max="2" step="0.05"><output id="rateOut"></output></div></div>
+          <div class="field"><label for="pitch">Pitch</label>
+            <div class="slider"><input type="range" id="pitch" min="0" max="2" step="0.05"><output id="pitchOut"></output></div></div>
+          <div class="field"><label for="volume">Volume</label>
+            <div class="slider"><input type="range" id="volume" min="0" max="1" step="0.05"><output id="volumeOut"></output></div></div>
+          <div class="field"><button class="btn cyan" id="testVoice">Test voice</button></div>
+          <div class="field">
+            <label for="langSel">Language she listens for</label>
+            <select id="langSel"></select>
+          </div>
+        </section>
+
+        <!-- Personality -->
+        <section class="pane" id="pane-persona" role="tabpanel">
+          <div class="field">
+            <label for="userName">Your name</label>
+            <input type="text" id="userName" maxlength="60" placeholder="What should she call you?">
+          </div>
+          <div class="field">
+            <label for="personality">How she talks and behaves</label>
+            <div class="presets" id="presets"></div>
+            <textarea id="personality" maxlength="4000" placeholder="e.g. Speak like a calm British butler. Call me boss. Keep answers short unless I ask for detail."></textarea>
+            <p class="note">She follows this in every conversation. Saved when you click away.</p>
+          </div>
+        </section>
+
+        <!-- AI -->
+        <section class="pane" id="pane-ai" role="tabpanel">
+          <div class="field">
+            <label for="modelSel">AI model</label>
+            <select id="modelSel"></select>
+            <p class="note">Download more with <code>ollama pull</code> in PowerShell, e.g. <code>ollama pull qwen3:14b</code> (smarter, needs a bigger graphics card).</p>
+          </div>
+          <div class="field">
+            <label for="visionSel">Model for looking at the screen</label>
+            <select id="visionSel"></select>
+          </div>
+          <div class="field row"><span id="lblThink">Think before answering (smarter, slower)</span>
+            <button class="switch" id="thinkSw" role="switch" aria-labelledby="lblThink"></button></div>
+          <div class="field">
+            <label for="ctxSel">Memory size</label>
+            <select id="ctxSel">
+              <option value="8192">8K: small graphics cards</option>
+              <option value="16384">16K: recommended</option>
+              <option value="32768">32K: long jobs, big graphics cards</option>
+              <option value="65536">64K: very big graphics cards</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="stepsSel">Steps per message</label>
+            <select id="stepsSel">
+              <option value="10">10</option><option value="30">30</option><option value="50">50</option>
+              <option value="100">100</option><option value="250">250</option>
+              <option value="0">Unlimited: keep going until the job is done</option>
+            </select>
+            <p class="note">How many actions she may take for one message. You can always press Stop.</p>
+          </div>
+        </section>
+
+        <!-- Powers -->
+        <section class="pane" id="pane-powers" role="tabpanel">
+          <div class="field row"><span id="lblFree"><b>Unrestricted mode</b><br><span class="note" style="display:block">No permission prompts, any folder, 100+ steps.</span></span>
+            <button class="switch danger" id="freeSw" role="switch" aria-labelledby="lblFree"></button></div>
+          <div class="field">
+            <label for="workspace">Workspace folder</label>
+            <input type="text" id="workspace" placeholder="C:\Users\you">
+            <p class="note">Where she works by default. Outside unrestricted mode, she stays inside it.</p>
+            <p class="err-msg" id="err-workspace"></p>
+          </div>
+          <div class="field">
+            <label for="godotPath">Godot program</label>
+            <input type="text" id="godotPath" placeholder="Leave empty to find it automatically">
+            <p class="err-msg" id="err-godot_path"></p>
+          </div>
+          <div class="field">
+            <label for="ctlMin">Screen control: minutes before asking again</label>
+            <input type="number" id="ctlMin" min="1" max="480">
+          </div>
+        </section>
+      </div>
+    </div>
+  </div>
+</div>
+
 <script>
 const TOKEN = "__ARIZE_TOKEN__";
 const $ = (id) => document.getElementById(id);
@@ -325,13 +599,12 @@ const els = {
   status: $("status"), hud: $("hudlog"), greeting: $("greeting"),
 };
 let busy = false;
-let voiceOn = false;
-try { voiceOn = localStorage.getItem("arize-voice") === "1"; } catch {}
 
 const TOOL_LABELS = {
   web_search: "Searching the web", read_webpage: "Reading a page", read_file: "Reading a file",
-  list_folder: "Looking at files", write_file: "Writing a file", run_command: "Running a command",
-  remember: "Saving a memory", search_memory: "Searching memory", forget: "Forgetting",
+  list_folder: "Looking at files", write_file: "Writing a file", edit_file: "Editing a file",
+  run_command: "Running a command", start_program: "Starting a program", stop_program: "Stopping a program",
+  download_file: "Downloading", remember: "Saving a memory", search_memory: "Searching memory", forget: "Forgetting",
   godot_project: "Reading Godot project", godot_new_project: "Creating Godot project",
   godot_set_main_scene: "Setting main scene", godot_run: "Test-running the game",
   godot_play: "Launching the game", godot_editor: "Opening Godot",
@@ -353,7 +626,8 @@ async function api(path, opts = {}) {
 let reloading = false;
 
 function setState(state, text) {
-  document.body.className = "state-" + state;
+  document.body.classList.remove("state-idle", "state-thinking", "state-tool", "state-speaking", "state-listening");
+  document.body.classList.add("state-" + state);
   els.status.textContent = text;
 }
 
@@ -363,6 +637,57 @@ function hud(text, cls = "") {
   if (cls) d.className = cls;
   els.hud.appendChild(d);
   while (els.hud.children.length > 40) els.hud.firstChild.remove();
+}
+
+// --- appearance & voice preferences (saved on the computer, applied instantly) ------
+const COLORS = [
+  ["Cyan", "#46dcff"], ["Violet", "#9b7bff"], ["Emerald", "#34e0a1"], ["Gold", "#ffc94d"],
+  ["Crimson", "#ff5470"], ["Pink", "#ff6fd8"], ["Ice", "#dff3ff"],
+];
+const CORES = [["reactor", "Reactor"], ["halo", "Halo"], ["hex", "Hex"], ["wave", "Wave"], ["minimal", "Minimal"]];
+const BGS = [["scanlines", "Scanlines"], ["nebula", "Nebula"], ["starfield", "Starfield"], ["plain", "Plain"]];
+const SIZES = [["13px", "Small"], ["15px", "Normal"], ["17px", "Large"], ["19px", "Extra large"]];
+const LANGS = [["", "Same as this computer"], ["en-US", "English (US)"], ["en-GB", "English (UK)"],
+  ["es-ES", "Spanish"], ["fr-FR", "French"], ["de-DE", "German"], ["it-IT", "Italian"],
+  ["pt-BR", "Portuguese (Brazil)"], ["ja-JP", "Japanese"], ["ko-KR", "Korean"], ["zh-CN", "Chinese"]];
+const PERSONAS = {
+  "Friendly": "Be warm, upbeat and encouraging. Use a casual, friendly tone.",
+  "Butler": "Speak like a calm, witty British butler: polite, dry humour, call me sir or ma'am unless I say otherwise.",
+  "Professional": "Be precise and professional. No small talk. Use clear structure.",
+  "Short answers": "Keep every answer as short as possible: one or two sentences unless I ask for more.",
+  "Sarcastic": "Be playfully sarcastic and witty, but still genuinely helpful.",
+};
+const DEFAULT_UI = {
+  color: "#46dcff", core: "reactor", bg: "scanlines", size: "15px", motion: true, hud: true,
+  speak: false, voice: "", rate: 1.03, pitch: 1, volume: 1, lang: "",
+};
+let ui = { ...DEFAULT_UI };
+try { ui = { ...ui, ...JSON.parse(localStorage.getItem("arize-ui") || "{}") }; } catch {}
+try { if (localStorage.getItem("arize-voice") === "1") ui.speak = true; } catch {}
+
+function hexToRgb(hex) {
+  const m = /^#?([0-9a-f]{6})$/i.exec(hex || "");
+  if (!m) return "70, 220, 255";
+  const n = parseInt(m[1], 16);
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255].join(", ");
+}
+function applyUI() {
+  const b = document.body;
+  document.documentElement.style.setProperty("--c-rgb", hexToRgb(ui.color));
+  document.documentElement.style.setProperty("--fs", ui.size);
+  b.dataset.core = ui.core;
+  BGS.forEach(([k]) => b.classList.toggle("bg-" + k, ui.bg === k));
+  b.classList.toggle("no-motion", !ui.motion);
+  b.classList.toggle("no-hud", !ui.hud);
+  renderVoiceBtn();
+}
+let uiTimer = null;
+function setUI(changes) {
+  ui = { ...ui, ...changes };
+  applyUI();
+  try { localStorage.setItem("arize-ui", JSON.stringify(ui)); } catch {}
+  clearTimeout(uiTimer);
+  uiTimer = setTimeout(() => saveSettings({ ui }), 400);
 }
 
 // --- tiny, safe markdown: escape first, then add formatting ----------------------
@@ -483,7 +808,7 @@ async function send(text) {
     }
     out.bubble.classList.remove("cursor");
     hud("answer ready", "ok");
-    if (voiceOn && answer) speak(answer); else setState("idle", "Standing by");
+    if (ui.speak && answer) speak(answer); else setState("idle", "Standing by");
   } catch (err) {
     out.bubble.classList.remove("cursor");
     out.msg.classList.add("error");
@@ -551,9 +876,10 @@ async function showMemories() {
 }
 
 // --- voice: speaking -------------------------------------------------------------
-let voice = null;
-function pickVoice() {
-  const voices = speechSynthesis.getVoices();
+function allVoices() { return "speechSynthesis" in window ? speechSynthesis.getVoices() : []; }
+function chosenVoice() {
+  const voices = allVoices();
+  if (ui.voice) { const v = voices.find((v) => v.name === ui.voice); if (v) return v; }
   const prefs = [/Ryan|George|Thomas/i, /UK English Male/i, /en-GB/i, /Guy|Christopher|David|Daniel/i, /^en/i];
   for (const p of prefs) {
     const v = voices.find((v) => p.test(v.name) || p.test(v.lang));
@@ -561,19 +887,16 @@ function pickVoice() {
   }
   return voices[0] || null;
 }
-if ("speechSynthesis" in window) {
-  speechSynthesis.onvoiceschanged = () => { voice = pickVoice(); };
-  voice = pickVoice();
-}
-function speak(text) {
+function speak(text, onDone) {
   if (!("speechSynthesis" in window)) return setState("idle", "Standing by");
   const plain = text.replace(/```[\s\S]*?```/g, " (code shown on screen) ")
     .replace(/https?:\/\/\S+/g, " link ").replace(/[*_`#>\[\]()]/g, "");
   const u = new SpeechSynthesisUtterance(plain);
-  if (voice) u.voice = voice;
-  u.rate = 1.03;
+  const v = chosenVoice();
+  if (v) u.voice = v;
+  u.rate = +ui.rate; u.pitch = +ui.pitch; u.volume = +ui.volume;
   u.onstart = () => setState("speaking", "Speaking");
-  u.onend = u.onerror = () => { if (!busy) setState("idle", "Standing by"); };
+  u.onend = u.onerror = () => { if (!busy) setState("idle", "Standing by"); if (onDone) onDone(); };
   speechSynthesis.cancel();
   speechSynthesis.speak(u);
 }
@@ -582,8 +905,8 @@ function stopSpeaking() {
 }
 function renderVoiceBtn() {
   const b = $("voiceBtn");
-  b.setAttribute("aria-pressed", String(voiceOn));
-  b.textContent = voiceOn ? "Voice on" : "Voice off";
+  b.setAttribute("aria-pressed", String(!!ui.speak));
+  b.textContent = ui.speak ? "Voice on" : "Voice off";
 }
 
 // --- voice: listening ------------------------------------------------------------
@@ -598,7 +921,7 @@ function toggleMic() {
   if (rec) { rec.stop(); return; }
   stopSpeaking();
   rec = new Recognition();
-  rec.lang = navigator.language || "en-US";
+  rec.lang = ui.lang || navigator.language || "en-US";
   rec.interimResults = true;
   let finalText = "";
   rec.onstart = () => { els.mic.classList.add("on"); setState("listening", "Listening"); };
@@ -637,11 +960,13 @@ function updateSend() {
   els.send.disabled = !busy && !els.input.value.trim();
 }
 
+// --- unrestricted mode ------------------------------------------------------------
 let unrestricted = false;
 function renderFree() {
   $("freeBtn").setAttribute("aria-pressed", String(unrestricted));
   $("freeBtn").textContent = unrestricted ? "Unrestricted on" : "Unrestricted off";
   $("badge").hidden = !unrestricted;
+  $("freeSw").setAttribute("aria-checked", String(unrestricted));
 }
 async function setFree(on) {
   const r = await (await api("/api/unrestricted", { method: "POST", body: JSON.stringify({ on }) })).json();
@@ -649,11 +974,16 @@ async function setFree(on) {
   renderFree();
   hud(unrestricted ? "unrestricted mode ON" : "unrestricted mode off", unrestricted ? "err" : "ok");
 }
-$("freeBtn").onclick = () => {
+function askFree() {
   if (unrestricted) { setFree(false); return; }
   $("freeBox").classList.add("open");
   $("freeCancel").focus();
-};
+}
+$("freeBtn").onclick = askFree;
+$("freeSw").onclick = askFree;
+$("freeCancel").onclick = () => $("freeBox").classList.remove("open");
+$("freeOn").onclick = () => { $("freeBox").classList.remove("open"); setFree(true); };
+
 // --- updates ---------------------------------------------------------------------
 let updInfo = null;
 async function checkUpdate() {
@@ -725,9 +1055,161 @@ $("updBtn").onclick = openUpdate;
 $("updGo").onclick = runUpdate;
 $("updClose").onclick = () => $("updBox").classList.remove("open");
 
-$("freeCancel").onclick = () => $("freeBox").classList.remove("open");
-$("freeOn").onclick = () => { $("freeBox").classList.remove("open"); setFree(true); };
+// --- settings panel ----------------------------------------------------------------
+let savedTimer = null;
+function flashSaved(text = "Saved") {
+  const n = $("savedNote"); n.textContent = text; n.classList.add("show");
+  clearTimeout(savedTimer); savedTimer = setTimeout(() => n.classList.remove("show"), 1400);
+}
+async function saveSettings(changes) {
+  try {
+    const r = await (await api("/api/settings", { method: "POST", body: JSON.stringify(changes) })).json();
+    for (const key of Object.keys(changes)) {
+      const e = $("err-" + key); if (e) e.textContent = (r.errors || {})[key] || "";
+    }
+    if (r.ok) flashSaved(); else flashSaved("Not saved");
+    if (r.settings) { unrestricted = !!r.settings.ai.unrestricted; renderFree(); showModel(r.settings.ai); }
+    return r;
+  } catch { flashSaved("Not saved"); }
+}
+function radios(container, items, current, onPick, render) {
+  const box = $(container); box.innerHTML = "";
+  for (const [value, label] of items) {
+    const b = document.createElement("button");
+    b.setAttribute("role", "radio");
+    b.setAttribute("aria-checked", String(value === current));
+    if (render) render(b, value, label); else b.textContent = label;
+    b.onclick = () => { onPick(value); radios(container, items, value, onPick, render); };
+    box.appendChild(b);
+  }
+}
+function setSwitch(id, on) { $(id).setAttribute("aria-checked", String(!!on)); }
+function bindSwitch(id, get, set) { $(id).onclick = () => { const v = !get(); set(v); setSwitch(id, v); }; }
 
+function renderLook() {
+  const sw = $("swatches"); sw.innerHTML = "";
+  for (const [name, hex] of COLORS) {
+    const b = document.createElement("button");
+    b.className = "swatch"; b.style.background = hex; b.title = name;
+    b.setAttribute("role", "radio"); b.setAttribute("aria-label", name);
+    b.setAttribute("aria-checked", String(ui.color.toLowerCase() === hex));
+    b.onclick = () => { setUI({ color: hex }); renderLook(); };
+    sw.appendChild(b);
+  }
+  const custom = document.createElement("input");
+  custom.type = "color"; custom.value = ui.color; custom.title = "Any color"; custom.setAttribute("aria-label", "Pick any color");
+  custom.oninput = () => setUI({ color: custom.value });
+  custom.onchange = () => renderLook();
+  sw.appendChild(custom);
+  radios("coreCards", CORES, ui.core, (v) => setUI({ core: v }), (b, value, label) => {
+    b.className = "card";
+    b.innerHTML = '<svg viewBox="0 0 400 400" aria-hidden="true"><use href="#art-' + value + '"/></svg><span></span>';
+    b.querySelector("span").textContent = label;
+  });
+  radios("bgSeg", BGS, ui.bg, (v) => setUI({ bg: v }));
+  radios("sizeSeg", SIZES, ui.size, (v) => setUI({ size: v }));
+  setSwitch("motionSw", ui.motion); setSwitch("hudSw", ui.hud);
+}
+bindSwitch("motionSw", () => ui.motion, (v) => setUI({ motion: v }));
+bindSwitch("hudSw", () => ui.hud, (v) => setUI({ hud: v }));
+
+function renderVoice() {
+  setSwitch("speakSw", ui.speak);
+  const sel = $("voiceSel"); sel.innerHTML = "";
+  const auto = document.createElement("option"); auto.value = ""; auto.textContent = "Automatic (best English voice)";
+  sel.appendChild(auto);
+  for (const v of allVoices()) {
+    const o = document.createElement("option"); o.value = v.name; o.textContent = v.name + " (" + v.lang + ")";
+    sel.appendChild(o);
+  }
+  sel.value = ui.voice;
+  for (const k of ["rate", "pitch", "volume"]) { $(k).value = ui[k]; $(k + "Out").textContent = (+ui[k]).toFixed(2); }
+  const ls = $("langSel"); ls.innerHTML = "";
+  for (const [v, label] of LANGS) { const o = document.createElement("option"); o.value = v; o.textContent = label; ls.appendChild(o); }
+  ls.value = ui.lang;
+}
+bindSwitch("speakSw", () => ui.speak, (v) => { setUI({ speak: v }); if (!v) stopSpeaking(); });
+$("voiceSel").onchange = () => setUI({ voice: $("voiceSel").value });
+$("langSel").onchange = () => setUI({ lang: $("langSel").value });
+for (const k of ["rate", "pitch", "volume"]) {
+  $(k).oninput = () => { $(k + "Out").textContent = (+$(k).value).toFixed(2); setUI({ [k]: +$(k).value }); };
+}
+$("testVoice").onclick = () => speak("Hello. This is how I sound. All systems are online.");
+if ("speechSynthesis" in window) speechSynthesis.onvoiceschanged = () => { if ($("setBox").classList.contains("open")) renderVoice(); };
+
+let settings = null;
+function showModel(ai) {
+  $("model").textContent = "model " + ai.model + (ai.think ? " · thinking on" : "");
+}
+async function renderAI() {
+  const ai = settings.ai;
+  const models = await (await api("/api/models")).json().catch(() => ({ installed: [] }));
+  const names = [...new Set([ai.model, ...(models.installed || []).map((m) => m.name)])];
+  const fill = (id, list, current, blank) => {
+    const s = $(id); s.innerHTML = "";
+    if (blank) { const o = document.createElement("option"); o.value = ""; o.textContent = blank; s.appendChild(o); }
+    for (const n of list) { const o = document.createElement("option"); o.value = n; o.textContent = n; s.appendChild(o); }
+    s.value = current;
+  };
+  fill("modelSel", names, ai.model);
+  fill("visionSel", [...new Set([...(ai.vision_model ? [ai.vision_model] : []), ...names])], ai.vision_model, "Same as the AI model");
+  setSwitch("thinkSw", ai.think);
+  const ctx = $("ctxSel");
+  if (![...ctx.options].some((o) => +o.value === ai.context_length)) {
+    const o = document.createElement("option"); o.value = ai.context_length; o.textContent = ai.context_length; ctx.appendChild(o);
+  }
+  ctx.value = String(ai.context_length);
+  const st = $("stepsSel");
+  if (![...st.options].some((o) => +o.value === ai.max_steps)) {
+    const o = document.createElement("option"); o.value = ai.max_steps; o.textContent = ai.max_steps; st.appendChild(o);
+  }
+  st.value = String(ai.max_steps);
+}
+$("modelSel").onchange = () => saveSettings({ model: $("modelSel").value });
+$("visionSel").onchange = () => saveSettings({ vision_model: $("visionSel").value });
+bindSwitch("thinkSw", () => settings.ai.think, (v) => { settings.ai.think = v; saveSettings({ think: v }); });
+$("ctxSel").onchange = () => saveSettings({ context_length: +$("ctxSel").value });
+$("stepsSel").onchange = () => saveSettings({ max_steps: +$("stepsSel").value });
+
+function renderPersona() {
+  $("userName").value = settings.ai.user_name || "";
+  $("personality").value = settings.ai.personality || "";
+  const box = $("presets"); box.innerHTML = "";
+  for (const [label, text] of Object.entries(PERSONAS)) {
+    const b = document.createElement("button"); b.className = "chip"; b.textContent = label;
+    b.onclick = () => { $("personality").value = text; saveSettings({ personality: text }); };
+    box.appendChild(b);
+  }
+}
+$("userName").onchange = () => saveSettings({ user_name: $("userName").value.trim() });
+$("personality").onchange = () => saveSettings({ personality: $("personality").value });
+
+function renderPowers() {
+  const ai = settings.ai;
+  renderFree();
+  $("workspace").value = ai.workspace;
+  $("godotPath").value = ai.godot_path;
+  $("ctlMin").value = ai.control_minutes;
+}
+$("workspace").onchange = () => saveSettings({ workspace: $("workspace").value.trim() });
+$("godotPath").onchange = () => saveSettings({ godot_path: $("godotPath").value.trim() });
+$("ctlMin").onchange = () => saveSettings({ control_minutes: +$("ctlMin").value });
+
+document.querySelectorAll(".tabs button").forEach((t) => (t.onclick = () => {
+  document.querySelectorAll(".tabs button").forEach((x) => x.setAttribute("aria-selected", String(x === t)));
+  document.querySelectorAll(".pane").forEach((p) => p.classList.toggle("on", p.id === "pane-" + t.dataset.pane));
+}));
+async function openSettings() {
+  settings = await (await api("/api/settings")).json();
+  renderLook(); renderVoice(); renderPersona(); renderPowers();
+  $("setBox").classList.add("open");
+  $("setClose").focus();
+  renderAI();
+}
+$("setBtn").onclick = openSettings;
+$("setClose").onclick = () => $("setBox").classList.remove("open");
+
+// --- buttons and keys ----------------------------------------------------------------
 els.input.addEventListener("input", () => { autosize(); updateSend(); });
 els.input.addEventListener("keydown", (e) => {
   if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(els.input.value); }
@@ -748,29 +1230,32 @@ $("newBtn").onclick = async () => {
   hud("new conversation");
   els.input.focus();
 };
-$("voiceBtn").onclick = () => {
-  voiceOn = !voiceOn;
-  try { localStorage.setItem("arize-voice", voiceOn ? "1" : "0"); } catch {}
-  renderVoiceBtn();
-  if (!voiceOn) stopSpeaking();
-};
+$("voiceBtn").onclick = () => { setUI({ speak: !ui.speak }); if (!ui.speak) stopSpeaking(); };
 document.querySelectorAll("[data-q]").forEach((b) => (b.onclick = () => send(b.dataset.q)));
 document.addEventListener("keydown", (e) => {
   if (e.key !== "Escape") return;
   stopSpeaking();
   $("memBox").classList.remove("open");
   $("freeBox").classList.remove("open");
+  $("setBox").classList.remove("open");
   if (!$("updClose").disabled) $("updBox").classList.remove("open");
 });
 
 // --- start-up -------------------------------------------------------------------
 (async function init() {
-  renderVoiceBtn();
+  applyUI();
   const h = new Date().getHours();
-  $("hello").textContent = h < 5 ? "Working late?" : h < 12 ? "Good morning." : h < 18 ? "Good afternoon." : "Good evening.";
+  try {
+    const s = await (await api("/api/settings")).json();
+    ui = { ...ui, ...(s.ui || {}) };  // the computer's saved look wins over this window's copy
+    applyUI();
+    const who = (s.ai.user_name || "").trim();
+    const part = h < 5 ? "Working late" : h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening";
+    $("hello").textContent = part + (who ? ", " + who : "") + (h < 5 ? "?" : ".");
+  } catch {}
   try {
     const info = await (await api("/api/info")).json();
-    $("model").textContent = "model " + info.model + (info.think ? " · thinking on" : "");
+    showModel(info);
     unrestricted = !!info.unrestricted;
     renderFree();
     checkUpdate();

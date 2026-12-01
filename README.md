@@ -61,6 +61,30 @@ it. ARIZE shuts down on its own about a minute after you close the window.
 
 ![ARIZE desktop app](docs/screenshot.png)
 
+## Settings
+
+Click **⚙ Settings** at the top of the window. Changes apply instantly and are saved.
+
+- **Appearance:** color (presets or any color), core art (Reactor, Halo, Hex, Wave,
+  Minimal), background (Scanlines, Nebula, Starfield, Plain), text size, animations, and
+  the activity log.
+- **Voice:** read answers out loud, which voice, speed, pitch, volume, a test button, and
+  the language she listens for.
+- **Personality:** your name, and your own instructions for how she talks and behaves
+  (with presets like Butler, Friendly or Short answers).
+- **AI:** model, the model for looking at the screen, thinking, memory size, and steps
+  per message (including **Unlimited**: she keeps going until the job is done).
+- **Powers:** unrestricted mode, the workspace folder, where Godot is, and how long screen
+  control lasts.
+
+## Building things
+
+Ask her to build anything: a website, a game, a script, an app. She plans it, writes
+the files, runs and tests them, and fixes errors before saying it's done. She edits
+parts of files instead of rewriting them, installs what she needs, downloads assets,
+and starts servers and apps in the background (and stops them). For big projects, set
+**Steps per message** to Unlimited and use a bigger model if your graphics card allows.
+
 ## Updating
 
 Click **Update** at the top of the ARIZE window. If GitHub has a newer version, she
