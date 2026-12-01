@@ -78,6 +78,8 @@ class Config:
     unrestricted: bool = False
     update_repo: str = "SnyperWolfe/ARIZE"  # the GitHub repo updates come from
     extra_folders: list = field(default_factory=list)  # more folders ARIZE may use
+    live_view: bool = False  # keep watching the screen (desktop app)
+    live_interval: float = 5.0  # seconds between live descriptions
     user_name: str = ""  # what ARIZE calls you
     personality: str = ""  # your instructions for how ARIZE talks and behaves
     workspace: str = "~"

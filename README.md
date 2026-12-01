@@ -85,6 +85,18 @@ parts of files instead of rewriting them, installs what she needs, downloads ass
 and starts servers and apps in the background (and stops them). For big projects, set
 **Steps per message** to Unlimited and use a bigger model if your graphics card allows.
 
+## Live view
+
+Click **LIVE** at the top of the window. The left panel shows your screen, updated about
+once a second, and ARIZE keeps watching: every few seconds, when something on screen has
+changed, her vision model writes a fresh description, so questions about your screen are
+answered instantly from what's there right now. Her own window is blacked out in the
+view. Set how often she re-reads it in **⚙ Settings › AI** (3 to 30 seconds).
+
+A local vision model takes a few seconds per look, so this is a fresh description every
+few seconds, not video. It pauses while she's answering, and since it uses your graphics
+card, games may run a little slower while it's on.
+
 ## Games
 
 In **⚙ Settings › Powers**, click **Find my game folders**. ARIZE finds your game

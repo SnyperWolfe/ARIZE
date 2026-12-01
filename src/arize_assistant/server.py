@@ -39,7 +39,7 @@ STATIC = {
 MODEL_NAME = re.compile(r"^[A-Za-z0-9._:/-]{1,100}$")
 CSP = (
     "default-src 'self'; script-src 'self' 'unsafe-inline'; "
-    "style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; "
+    "style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; "
     "manifest-src 'self'; worker-src 'self'"
 )
 
@@ -69,6 +69,14 @@ class ArizeApp:
         self.agent.user_name = cfg.user_name
         self.agent.personality = cfg.personality
         self.busy = threading.Lock()
+        self.live = None
+        if not mobile:
+            from .live import LiveView
+
+            self.live = LiveView(ctx.vision, cfg.live_interval, busy=self.busy)
+            self.agent.live = self.live
+            if cfg.live_view:
+                self.live.start()
         self.last_seen = time.monotonic()
         self._events: queue.Queue | None = None
         self._pending: dict[str, list] = {}  # confirm id -> [threading.Event, allowed]
@@ -130,6 +138,7 @@ class ArizeApp:
                 "godot_path": c.godot_path,
                 "extra_folders": [str(f) for f in c.extra_folders],
                 "control_minutes": c.control_minutes,
+                "live_interval": c.live_interval,
                 "user_name": c.user_name,
                 "personality": c.personality,
             },
@@ -209,6 +218,13 @@ class ArizeApp:
                     if not 1 <= value <= 480:
                         raise ValueError("must be between 1 and 480 minutes")
                     ctx.control_minutes = value
+                    save(key, value)
+                elif key == "live_interval":
+                    value = float(value)
+                    if not 2 <= value <= 300:
+                        raise ValueError("must be between 2 and 300 seconds")
+                    if self.live is not None:
+                        self.live.interval = value
                     save(key, value)
                 elif key in ("user_name", "personality"):
                     value = str(value)
@@ -418,6 +434,14 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(self.app.models())
         if path == "/api/settings":
             return self._json(self.app.settings())
+        if path == "/api/live":
+            live = self.app.live
+            return self._json(live.state() if live else {"on": False, "available": False})
+        if path == "/api/live/frame":
+            frame = self.app.live.frame if self.app.live else b""
+            if not frame:
+                return self._send(204, b"", "image/jpeg")
+            return self._send(200, frame, "image/jpeg")
         if path == "/api/memories":
             mems = self.app.memory.all()
             return self._json([{"id": m.id, "text": m.text, "created": m.created} for m in mems])
@@ -442,6 +466,18 @@ class Handler(BaseHTTPRequestHandler):
             return self._json({"ok": not errors, "errors": errors, "settings": self.app.settings()})
         if path == "/api/vision/test":
             return self._json(self.app.vision_test())
+        if path == "/api/live":
+            live = self.app.live
+            if live is None:
+                return self._json({"error": "Live view is only in the desktop app"}, 403)
+            on = bool(body.get("on"))
+            if on:
+                live.start()
+            else:
+                live.stop()
+            self.app.cfg.live_view = on
+            save_setting("live_view", on, self.app.cfg.home / "config.toml")
+            return self._json(live.state())
         if path == "/api/games/folders":
             from .tools import games
 

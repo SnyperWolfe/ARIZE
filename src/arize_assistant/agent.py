@@ -15,7 +15,9 @@ from .tools import ToolRegistry
 
 SYSTEM_PROMPT = """\
 You are ARIZE, a private AI assistant running on the user's own {device}.
-Be direct, warm and concise. Today is {today}. The user's workspace folder is {workspace}.
+Be direct, warm and concise. The user's workspace folder is {workspace}.
+Right now it is {now} (the user's local time, exact to the minute). When asked the time or
+date, give this, never a clock read off the screen or a guess.
 
 You can use tools to search the web, read web pages, read and write files, run
 commands, and manage your long-term memory. Use a tool whenever it gives a better
@@ -150,6 +152,14 @@ def strip_thinking(text: str) -> str:
     return _THINK.sub("", text).strip()
 
 
+def _now_text() -> str:
+    """e.g. "3:42 PM on Monday, December 1, 2026" in the computer's local time zone."""
+    now = datetime.now().astimezone()
+    clock = now.strftime("%I:%M %p").lstrip("0")
+    zone = now.strftime("%Z")
+    return f"{clock}{' ' + zone if zone else ''} on {now.strftime('%A, %B %d, %Y')}"
+
+
 class ThinkFilter:
     """Passes streamed text through, minus any <think>...</think> section."""
 
@@ -217,6 +227,7 @@ class Agent:
         self.set_unrestricted(unrestricted)
         self.history: list[dict] = []
         self._stop = threading.Event()
+        self.live = None  # a LiveView when live view is on (desktop app)
 
     def set_unrestricted(self, on: bool) -> None:
         """Turn unrestricted mode on or off: no prompts, any folder, many more steps."""
@@ -262,12 +273,18 @@ class Agent:
         prompt = SYSTEM_PROMPT.format(
             device=device,
             mode=UNRESTRICTED.format(device=device) if self.unrestricted else "",
-            today=datetime.now().strftime("%A, %B %d, %Y"),
+            now=_now_text(),
             workspace=self.tools.ctx.workspace,
             sections=sections,
             persona=self._persona(),
             memories=memories,
         )
+        if self.live is not None and self.live.running:
+            prompt += (
+                "\nLive view is ON: you are watching the user's screen continuously, and a "
+                "fresh description arrives with screen questions. You can still call "
+                "look_at_screen for details or positions.\n"
+            )
         # Ollama's own API switches thinking off directly; other servers need the hint.
         if self.think or not getattr(self.model, "soft_think_switch", True):
             return prompt
@@ -329,7 +346,10 @@ class Agent:
             raise Stopped
 
     def _look(self, question: str) -> None:
-        """Take a look at the screen on the model's behalf, as if it had asked to."""
+        """Take a look at the screen on the model's behalf, as if it had asked to.
+
+        With live view on and a recent description, that's used instead: instant.
+        """
         self._check_stop()
         call = ToolCall(
             id=f"look_{len(self.history)}",
@@ -338,7 +358,16 @@ class Agent:
         )
         self.history.append(Reply("", [call]).as_message())
         self.on_event("tool", call.name, call.arguments)
-        output = self.tools.call(call.name, call.arguments)
+        live = self.live.fresh_description() if self.live is not None else None
+        if live:
+            age = self.live.state()["age"]
+            output = (
+                f"Live view of the screen (updated {age:.0f} seconds ago; ARIZE's own window "
+                "is blacked out). Tell the user only what this says; don't add programs or "
+                "details from memory:\n" + live
+            )
+        else:
+            output = self.tools.call(call.name, call.arguments)
         self.on_event("result", call.name, output)
         self.history.append(_tool_msg(call, output))
 

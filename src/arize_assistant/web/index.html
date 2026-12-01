@@ -235,6 +235,25 @@
   .memlist button:hover { color: var(--red); }
   .empty { color: var(--muted); }
 
+  /* ---- live view ---- */
+  .live { display: none; width: 100%; max-width: 560px; flex-direction: column; gap: 10px; }
+  body.live-on .live { display: flex; }
+  body.live-on .core { width: 92px; position: absolute; top: 16px; right: 20px; }
+  .live-frame { position: relative; border: 1px solid var(--line); border-radius: 12px; overflow: hidden;
+                background: #000; aspect-ratio: 16 / 9; display: grid; place-items: center; }
+  .live-frame img { width: 100%; height: 100%; object-fit: contain; display: block; }
+  .live-frame .wait { color: var(--muted); font-size: 13px; }
+  .live-tag { position: absolute; top: 8px; left: 8px; display: flex; align-items: center; gap: 6px;
+              background: rgba(0, 0, 0, 0.65); border-radius: 999px; padding: 3px 10px;
+              font-family: var(--hud); font-size: 11px; letter-spacing: 0.18em; color: #ff8a96; }
+  .live-tag::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: #ff5a6a;
+                      animation: breathe 1.6s ease-in-out infinite; }
+  .live-desc { font-size: 13px; line-height: 1.5; color: var(--text); max-height: 26vh; overflow-y: auto;
+               background: rgba(0, 0, 0, 0.3); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
+  .live-meta { font-family: var(--mono); font-size: 11px; color: var(--muted); }
+  .chip.live-chip[aria-pressed="true"] { border-color: #ff8a96; color: #ff8a96; }
+  body.live-on .hudlog { display: none; }
+
   /* ---- settings ---- */
   .dialog.settings { width: min(820px, 100%); height: min(640px, 88vh); padding: 0; display: flex;
                      flex-direction: column; overflow: hidden; }
@@ -364,6 +383,15 @@
         <use class="art art-minimal" href="#art-minimal"/>
       </svg>
     </div>
+    <div class="live" id="livePanel" aria-label="Live view of your screen">
+      <div class="live-frame">
+        <img id="liveImg" alt="Live view of your screen" hidden>
+        <span class="wait" id="liveWait">Starting live view…</span>
+        <span class="live-tag">LIVE</span>
+      </div>
+      <div class="live-desc" id="liveDesc" aria-live="off">Watching your screen…</div>
+      <div class="live-meta" id="liveMeta"></div>
+    </div>
     <div>
       <div class="status" id="status" role="status" aria-live="polite">Starting up</div>
       <div class="model" id="model"></div>
@@ -374,6 +402,7 @@
   <section class="chat-side">
     <div class="topbar">
       <button class="chip danger" id="freeBtn" aria-pressed="false" title="Let ARIZE act without asking">Unrestricted off</button>
+      <button class="chip live-chip" id="liveBtn" aria-pressed="false" title="Let ARIZE keep watching your screen">Live off</button>
       <button class="chip" id="voiceBtn" aria-pressed="false" title="Read answers out loud">Voice off</button>
       <button class="chip" id="updBtn" title="Check for a newer ARIZE">Update</button>
       <button class="chip" id="memBtn">Memories</button>
@@ -549,6 +578,16 @@
               <span class="note" id="visionWait" hidden>Taking a screenshot and asking the model…</span>
             </div>
             <p class="note" id="visionResult" role="status" style="white-space: pre-wrap"></p>
+          </div>
+          <div class="field">
+            <label for="liveSel">Live view: re-read the screen every</label>
+            <select id="liveSel">
+              <option value="3">3 seconds (needs a fast graphics card)</option>
+              <option value="5">5 seconds</option>
+              <option value="10">10 seconds</option>
+              <option value="30">30 seconds (lightest on games)</option>
+            </select>
+            <p class="note">Turn live view on with the LIVE button at the top. It only re-reads when something on screen changes, and pauses while she's answering. It uses your graphics card, so games may run a little slower while it's on.</p>
           </div>
           <div class="field row"><span id="lblThink">Think before answering (smarter, slower)</span>
             <button class="switch" id="thinkSw" role="switch" aria-labelledby="lblThink"></button></div>
@@ -1182,7 +1221,13 @@ async function renderAI() {
     const o = document.createElement("option"); o.value = ai.max_steps; o.textContent = ai.max_steps; st.appendChild(o);
   }
   st.value = String(ai.max_steps);
+  const lv = $("liveSel");
+  if (![...lv.options].some((o) => +o.value === ai.live_interval)) {
+    const o = document.createElement("option"); o.value = ai.live_interval; o.textContent = ai.live_interval + " seconds"; lv.appendChild(o);
+  }
+  lv.value = String(ai.live_interval);
 }
+$("liveSel").onchange = () => saveSettings({ live_interval: +$("liveSel").value });
 $("modelSel").onchange = () => saveSettings({ model: $("modelSel").value });
 $("visionSel").onchange = () => saveSettings({ vision_model: $("visionSel").value });
 $("visionTest").onclick = async () => {
@@ -1207,6 +1252,41 @@ $("visionTest").onclick = async () => {
 bindSwitch("thinkSw", () => settings.ai.think, (v) => { settings.ai.think = v; saveSettings({ think: v }); });
 $("ctxSel").onchange = () => saveSettings({ context_length: +$("ctxSel").value });
 $("stepsSel").onchange = () => saveSettings({ max_steps: +$("stepsSel").value });
+
+// --- live view ------------------------------------------------------------------------
+let liveOn = false, liveTimer = null, liveUrl = null;
+function renderLive() {
+  $("liveBtn").setAttribute("aria-pressed", String(liveOn));
+  $("liveBtn").textContent = liveOn ? "Live on" : "Live off";
+  document.body.classList.toggle("live-on", liveOn);
+}
+async function liveTick() {
+  if (!liveOn) return;
+  try {
+    const res = await api("/api/live/frame");
+    if (res.status === 200) {
+      const url = URL.createObjectURL(await res.blob());
+      $("liveImg").src = url; $("liveImg").hidden = false; $("liveWait").hidden = true;
+      if (liveUrl) URL.revokeObjectURL(liveUrl);
+      liveUrl = url;
+    }
+    const s = await (await api("/api/live")).json();
+    if (s.description) $("liveDesc").textContent = s.description;
+    $("liveMeta").textContent = s.error ? "Problem: " + s.error
+      : s.age == null ? "Waiting for the first description…"
+      : "Description updated " + Math.round(s.age) + "s ago · re-reads every " + s.interval + "s when the screen changes";
+    if (s.error && !s.description) { $("liveWait").textContent = s.error; }
+  } catch {}
+}
+async function setLive(on) {
+  const s = await (await api("/api/live", { method: "POST", body: JSON.stringify({ on }) })).json();
+  liveOn = !!s.on;
+  renderLive();
+  clearInterval(liveTimer);
+  if (liveOn) { liveTick(); liveTimer = setInterval(liveTick, 1000); hud("live view on", "ok"); }
+  else { hud("live view off"); }
+}
+$("liveBtn").onclick = () => setLive(!liveOn);
 
 function renderPersona() {
   $("userName").value = settings.ai.user_name || "";
@@ -1333,6 +1413,10 @@ document.addEventListener("keydown", (e) => {
     unrestricted = !!info.unrestricted;
     renderFree();
     checkUpdate();
+    try {
+      const live = await (await api("/api/live")).json();
+      if (live.on) { liveOn = true; renderLive(); liveTick(); liveTimer = setInterval(liveTick, 1000); }
+    } catch {}
     setState("idle", "Online");
     hud("ARIZE v" + info.version + " online");
     setTimeout(() => { if (!busy) setState("idle", "Standing by"); }, 1800);

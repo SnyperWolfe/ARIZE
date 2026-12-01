@@ -87,11 +87,23 @@ class Desktop:
         w, h = self.gui.size()
         return int(w), int(h)
 
-    def hide_self(self) -> list:
-        """Minimize ARIZE's own window (title exactly "ARIZE") so it isn't in the shot."""
+    @staticmethod
+    def _wm():
+        """The window helper (pygetwindow), or None where it doesn't work.
+
+        On Linux and macOS importing it raises NotImplementedError, not ImportError.
+        """
         try:
             import pygetwindow
-        except ImportError:
+
+            return pygetwindow
+        except Exception:  # noqa: BLE001
+            return None
+
+    def hide_self(self) -> list:
+        """Minimize ARIZE's own window (title exactly "ARIZE") so it isn't in the shot."""
+        pygetwindow = self._wm()
+        if pygetwindow is None:
             return []
         hidden = []
         for win in pygetwindow.getWindowsWithTitle(APP_TITLE):
@@ -104,6 +116,20 @@ class Desktop:
         if hidden:
             time.sleep(0.45)  # let Windows finish the minimize animation
         return hidden
+
+    def own_rects(self) -> list[tuple[int, int, int, int]]:
+        """Where ARIZE's own window is on screen: (left, top, width, height) in pixels."""
+        pygetwindow = self._wm()
+        if pygetwindow is None:
+            return []
+        rects = []
+        for win in pygetwindow.getWindowsWithTitle(APP_TITLE):
+            try:
+                if win.title == APP_TITLE and not win.isMinimized:
+                    rects.append((win.left, win.top, win.width, win.height))
+            except Exception:  # noqa: BLE001
+                pass
+        return rects
 
     def restore(self, windows: list) -> None:
         for win in windows:
@@ -154,15 +180,15 @@ class Desktop:
         self.gui.scroll(amount, x=x, y=y)
 
     def windows(self) -> list[str]:
-        try:
-            import pygetwindow
-        except ImportError as exc:
-            raise ToolError("Listing windows only works on Windows") from exc
+        pygetwindow = self._wm()
+        if pygetwindow is None:
+            raise ToolError("Listing windows only works on Windows")
         return [t for t in pygetwindow.getAllTitles() if t.strip()]
 
     def focus(self, title: str) -> str:
-        import pygetwindow
-
+        pygetwindow = self._wm()
+        if pygetwindow is None:
+            raise ToolError("Switching windows only works on Windows")
         matches = [w for w in pygetwindow.getAllWindows() if title.lower() in w.title.lower()]
         if not matches:
             raise ToolError(f"No open window has {title!r} in its title")
@@ -282,6 +308,27 @@ def screenshot_png(positions: bool = False, restore: bool = True) -> bytes:
     buf = io.BytesIO()
     img.save(buf, format="PNG", optimize=True)
     return buf.getvalue()
+
+
+def capture_masked():
+    """A full screenshot with ARIZE's own window blacked out, without hiding it.
+
+    Used by the live view, where minimizing ARIZE every few seconds would make it blink.
+    """
+    from PIL import ImageDraw
+
+    d = desktop()
+    shot = d.screenshot().convert("RGB")
+    rects = getattr(d, "own_rects", lambda: [])()
+    if rects:
+        sx, sy = d.size()
+        fx, fy = shot.width / max(sx, 1), shot.height / max(sy, 1)  # screen vs image scale
+        draw = ImageDraw.Draw(shot)
+        for left, top, width, height in rects:
+            box = (left * fx, top * fy, (left + width) * fx, (top + height) * fy)
+            draw.rectangle(box, fill=(8, 10, 14))
+            draw.text((box[0] + 12, box[1] + 12), "(ARIZE's own window)", fill=(90, 100, 110))
+    return shot
 
 
 def restore_self() -> None:
