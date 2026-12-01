@@ -192,6 +192,7 @@ class OllamaModel:
         root = base_url.rstrip("/").removesuffix("/v1")
         self._http = httpx.Client(base_url=root, timeout=timeout)
         self.last_prompt_tokens = 0
+        self._can_see: set[str] = set()  # models already confirmed to see images
 
     def _body(self, messages: list[dict], tools: list[dict], stream: bool, model: str = "") -> dict:
         body: dict = {
@@ -243,9 +244,36 @@ class OllamaModel:
                 "Open the Ollama app, or run: ollama serve"
             ) from exc
 
+    def check_vision(self, model: str = "") -> None:
+        """Raise LLMError with a plain fix if ``model`` isn't downloaded or can't see images."""
+        name = model or self.model
+        if name in self._can_see:
+            return
+        try:
+            resp = self._http.post("/api/show", json={"model": name})
+        except httpx.HTTPError as exc:
+            raise LLMError(
+                f"Can't reach Ollama at {self._http.base_url} ({exc}). Open the Ollama app."
+            ) from exc
+        if resp.status_code == 404:
+            raise LLMError(
+                f"The model {name} isn't downloaded. In PowerShell run: ollama pull {name}"
+            )
+        if resp.status_code < 400:
+            caps = resp.json().get("capabilities")
+            # Older Ollama versions don't report capabilities: then just try it.
+            if isinstance(caps, list) and "vision" not in caps:
+                raise LLMError(
+                    f"The model {name} can't see images. In Settings > AI, set 'Model for "
+                    "looking at the screen' to a vision model such as qwen3-vl:8b (download "
+                    "it first with: ollama pull qwen3-vl:8b)."
+                )
+        self._can_see.add(name)
+
     def look(self, png: bytes, question: str, model: str = "") -> str:
         import base64
 
+        self.check_vision(model)
         msg = {"role": "user", "content": question, "images": [base64.b64encode(png).decode()]}
         body = self._body([], [], stream=False, model=model)
         body["messages"] = [msg]

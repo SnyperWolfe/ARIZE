@@ -212,6 +212,38 @@ class ArizeApp:
                 errors[key] = str(exc)
         return errors
 
+    def vision_test(self) -> dict:
+        """Settings > AI > Test screen vision: screenshot, ask the model, report exactly."""
+        from .tools import ToolError, screen
+
+        model = self.cfg.vision_model or self.cfg.model
+        vision = self.agent.tools.ctx.vision
+        if self.mobile or vision is None:
+            return {"ok": False, "model": model, "error": "Screen vision isn't available here."}
+        start = time.monotonic()
+        try:
+            png = screen.screenshot_png()
+        except ToolError as exc:
+            return {"ok": False, "model": model, "step": "screenshot", "error": str(exc)}
+        try:
+            answer = vision(png, "Describe what is on this screen in one or two sentences.")
+        except LLMError as exc:
+            return {"ok": False, "model": model, "step": "model", "error": str(exc)}
+        except Exception as exc:  # noqa: BLE001 - show anything that goes wrong
+            return {
+                "ok": False, "model": model, "step": "model",
+                "error": f"{type(exc).__name__}: {exc}",
+            }  # fmt: skip
+        answer = answer.strip()
+        seconds = round(time.monotonic() - start, 1)
+        if not answer:
+            return {
+                "ok": False, "model": model, "step": "model", "seconds": seconds,
+                "error": f"{model} gave no answer, so it probably can't see images. "
+                "Choose a vision model such as qwen3-vl:8b.",
+            }  # fmt: skip
+        return {"ok": True, "model": model, "answer": answer, "seconds": seconds}
+
     def stop(self) -> None:
         """The Stop button: stop at the next safe point and deny anything waiting."""
         self.agent.stop()
@@ -393,6 +425,8 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/settings":
             errors = self.app.apply_settings(body)
             return self._json({"ok": not errors, "errors": errors, "settings": self.app.settings()})
+        if path == "/api/vision/test":
+            return self._json(self.app.vision_test())
         if path == "/api/update":
             if self.app.mobile:
                 return self._json({"error": "On the phone, run the install command in Termux"}, 403)

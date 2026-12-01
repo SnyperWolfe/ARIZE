@@ -623,7 +623,7 @@ def test_vision_errors_are_explained(screen):
 
     ctx.vision = broken
     out = reg.call("look_at_screen", "{}")
-    assert "vision_model" in out and "qwen3-vl" in out
+    assert "Settings > AI" in out and "qwen3-vl" in out and "does not support images" in out
 
 
 # --- Ollama's own API and empty replies -------------------------------------------
@@ -700,6 +700,8 @@ def test_ollama_look_sends_image_and_missing_model_hint():
         body = json.loads(request.content)
         if body["model"] == "missing":
             return httpx.Response(404, json={"error": "model 'missing' not found"})
+        if request.url.path == "/api/show":
+            return httpx.Response(200, json={"capabilities": ["completion", "vision"]})
         assert body["model"] == "qwen3-vl:4b" and body["messages"][0]["images"]
         return httpx.Response(200, json={"message": {"content": "A button at (10, 20)"}})
 

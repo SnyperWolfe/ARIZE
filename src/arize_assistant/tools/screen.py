@@ -13,6 +13,7 @@ import io
 import sys
 import time
 
+from ..llm import LLMError
 from .base import Tool, ToolContext, ToolError
 
 MAX_SHOT_WIDTH = 1280
@@ -201,20 +202,40 @@ def _with_rulers(img):
     return img
 
 
+def screenshot_png() -> bytes:
+    """The screen as a PNG, shrunk and with 0-1000 rulers, ready for a vision model."""
+    try:
+        img = _with_rulers(desktop().screenshot())
+    except ToolError:
+        raise
+    except Exception as exc:  # noqa: BLE001 - e.g. no permission to capture the screen
+        raise ToolError(f"Couldn't take a screenshot: {type(exc).__name__}: {exc}") from exc
+    buf = io.BytesIO()
+    img.save(buf, format="PNG", optimize=True)
+    return buf.getvalue()
+
+
 def look_at_screen(ctx: ToolContext, question: str = "What is on the screen?") -> str:
     if ctx.vision is None:
         raise ToolError("No vision model is set up, so ARIZE can't see the screen")
-    img = _with_rulers(desktop().screenshot())
-    buf = io.BytesIO()
-    img.save(buf, format="PNG", optimize=True)
+    png = screenshot_png()
     try:
-        answer = ctx.vision(buf.getvalue(), LOOK_PROMPT.format(question=question))
+        answer = ctx.vision(png, LOOK_PROMPT.format(question=question))
+    except LLMError as exc:
+        # Already says what's wrong and how to fix it. Tell the user this exact message.
+        raise ToolError(f"Looking at the screen failed: {exc}") from exc
     except Exception as exc:  # noqa: BLE001
         raise ToolError(
-            f"Looking at the screen failed ({exc}). The model must be able to see images: "
-            "set vision_model (e.g. qwen3-vl:8b) in the settings file."
+            f"Looking at the screen failed ({type(exc).__name__}: {exc}). The model must be "
+            "able to see images: in Settings > AI, choose a vision model such as qwen3-vl:8b."
         ) from exc
-    return answer.strip() or "(the vision model gave no answer)"
+    answer = answer.strip()
+    if not answer:
+        raise ToolError(
+            "The vision model gave no answer. It may not be able to see images: in "
+            "Settings > AI, choose a vision model such as qwen3-vl:8b."
+        )
+    return answer
 
 
 def click(ctx: ToolContext, x: float, y: float, button: str = "left", clicks: int = 1) -> str:
