@@ -317,6 +317,11 @@ class ArizeApp:
                 events.put({"type": "error", "text": str(exc)})
             except Exception as exc:  # noqa: BLE001 - show any failure in the window
                 events.put({"type": "error", "text": f"{type(exc).__name__}: {exc}"})
+            finally:
+                if not self.mobile:
+                    from .tools import screen
+
+                    screen.restore_self()  # bring ARIZE's window back if a look hid it
 
         worker = threading.Thread(target=work, daemon=True)
         worker.start()

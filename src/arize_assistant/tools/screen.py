@@ -17,6 +17,10 @@ from ..llm import LLMError
 from .base import Tool, ToolContext, ToolError
 
 MAX_SHOT_WIDTH = 1280
+APP_TITLE = "ARIZE"  # the app window's title, hidden while taking screenshots
+
+# ARIZE windows minimized for screenshots, put back when the answer is finished.
+_hidden: list = []
 KEY_ALIASES = {
     "control": "ctrl", "escape": "esc", "return": "enter", "windows": "win", "cmd": "win",
     "command": "win", "super": "win", "spacebar": "space", "del": "delete", "pgup": "pageup",
@@ -24,14 +28,34 @@ KEY_ALIASES = {
     "arrowright": "right", "option": "alt",
 }  # fmt: skip
 
-LOOK_PROMPT = """\
-This is a screenshot of the user's screen. Positions use a 0-1000 grid: x goes from the \
-left edge (0) to the right edge (1000), y from the top (0) to the bottom (1000). The \
-rulers along the top and left edges mark every 100.
+HONESTY = """\
+Only report what you can actually see or read in the image. Name programs, websites and \
+windows only from text that is visible (title bars, tabs, taskbar labels), quoting it \
+as written. If something is unclear, say you're not sure: never guess or make things up. \
+If nothing much is visible (an empty desktop, a black screen), say exactly that."""
 
-Answer the question below. Describe what matters for it. Whenever you mention something \
-that could be clicked or that matters for positioning (buttons, menus, fields, \
-characters, enemies), give its centre as (x, y) on the 0-1000 grid.
+LOOK_PROMPT = """\
+This is a screenshot of the user's computer screen.
+
+First describe concretely what is on it: which programs or windows are open and in front, \
+their titles, and the main content (text you can read, images, game scenes, errors). \
+Then answer the user's question.
+
+{honesty}
+
+The user's question: {question}"""
+
+POSITIONS_PROMPT = """\
+This is a screenshot of the user's computer screen. Positions use a 0-1000 grid: x goes \
+from the left edge (0) to the right edge (1000), y from the top (0) to the bottom (1000). \
+The small magenta rulers along the top and left edges mark every 100; they are not part of \
+the screen, so don't describe them.
+
+Answer the question below. For each thing that could be clicked or matters for \
+positioning (buttons, menus, fields, characters, enemies), give its centre as (x, y) on \
+the 0-1000 grid.
+
+{honesty}
 
 Question: {question}"""
 
@@ -62,6 +86,31 @@ class Desktop:
     def size(self) -> tuple[int, int]:
         w, h = self.gui.size()
         return int(w), int(h)
+
+    def hide_self(self) -> list:
+        """Minimize ARIZE's own window (title exactly "ARIZE") so it isn't in the shot."""
+        try:
+            import pygetwindow
+        except ImportError:
+            return []
+        hidden = []
+        for win in pygetwindow.getWindowsWithTitle(APP_TITLE):
+            try:
+                if win.title == APP_TITLE and not win.isMinimized:
+                    win.minimize()
+                    hidden.append(win)
+            except Exception:  # noqa: BLE001 - a window that can't be minimized stays
+                pass
+        if hidden:
+            time.sleep(0.45)  # let Windows finish the minimize animation
+        return hidden
+
+    def restore(self, windows: list) -> None:
+        for win in windows:
+            try:
+                win.restore()
+            except Exception:  # noqa: BLE001
+                pass
 
     def screenshot(self):
         try:
@@ -184,12 +233,17 @@ def _control(ctx: ToolContext, action):
         raise
 
 
-def _with_rulers(img):
-    from PIL import ImageDraw
-
+def _shrink(img):
     img = img.convert("RGB")
     if img.width > MAX_SHOT_WIDTH:
         img = img.resize((MAX_SHOT_WIDTH, round(img.height * MAX_SHOT_WIDTH / img.width)))
+    return img
+
+
+def _with_rulers(img):
+    from PIL import ImageDraw
+
+    img = _shrink(img)
     draw = ImageDraw.Draw(img)
     for i in range(0, 1001, 100):
         x = round(i / 1000 * (img.width - 1))
@@ -202,25 +256,51 @@ def _with_rulers(img):
     return img
 
 
-def screenshot_png() -> bytes:
-    """The screen as a PNG, shrunk and with 0-1000 rulers, ready for a vision model."""
+def screenshot_png(positions: bool = False, restore: bool = True) -> bytes:
+    """The screen as a PNG for a vision model, without ARIZE's own window in it.
+
+    ``positions`` adds the 0-1000 rulers (needed before clicking). With ``restore`` the
+    ARIZE window comes back right away; otherwise it stays minimized (so it doesn't cover
+    what she's about to click) until restore_self() is called when the answer is done.
+    """
+    d = desktop()
+    hide = getattr(d, "hide_self", None)
+    hidden = hide() if hide else []
     try:
-        img = _with_rulers(desktop().screenshot())
+        shot = d.screenshot()
     except ToolError:
         raise
     except Exception as exc:  # noqa: BLE001 - e.g. no permission to capture the screen
         raise ToolError(f"Couldn't take a screenshot: {type(exc).__name__}: {exc}") from exc
+    finally:
+        if restore:
+            if hidden:
+                d.restore(hidden)
+        else:
+            _hidden.extend(hidden)
+    img = _with_rulers(shot) if positions else _shrink(shot)
     buf = io.BytesIO()
     img.save(buf, format="PNG", optimize=True)
     return buf.getvalue()
 
 
-def look_at_screen(ctx: ToolContext, question: str = "What is on the screen?") -> str:
+def restore_self() -> None:
+    """Bring back ARIZE's window if a screenshot left it minimized."""
+    if _hidden and _desktop is not None:
+        _desktop.restore(list(_hidden))
+    _hidden.clear()
+
+
+def look_at_screen(
+    ctx: ToolContext, question: str = "What is on the screen?", positions: bool = False
+) -> str:
     if ctx.vision is None:
         raise ToolError("No vision model is set up, so ARIZE can't see the screen")
-    png = screenshot_png()
+    # Looking in order to click: keep ARIZE's window out of the way until she's done.
+    png = screenshot_png(positions=bool(positions), restore=not positions)
+    prompt = POSITIONS_PROMPT if positions else LOOK_PROMPT
     try:
-        answer = ctx.vision(png, LOOK_PROMPT.format(question=question))
+        answer = ctx.vision(png, prompt.format(question=question, honesty=HONESTY))
     except LLMError as exc:
         # Already says what's wrong and how to fix it. Tell the user this exact message.
         raise ToolError(f"Looking at the screen failed: {exc}") from exc
@@ -235,7 +315,10 @@ def look_at_screen(ctx: ToolContext, question: str = "What is on the screen?") -
             "The vision model gave no answer. It may not be able to see images: in "
             "Settings > AI, choose a vision model such as qwen3-vl:8b."
         )
-    return answer
+    return (
+        "What the screenshot shows (ARIZE's own window was hidden while it was taken). Tell "
+        "the user only what this says; don't add programs or details from memory:\n" + answer
+    )
 
 
 def click(ctx: ToolContext, x: float, y: float, button: str = "left", clicks: int = 1) -> str:
@@ -320,10 +403,16 @@ _KEYS = {
 TOOLS = [
     Tool(
         "look_at_screen",
-        "Take a screenshot and ask a question about it. Returns a description with "
-        "(x, y) positions on a 0-1000 grid. Look before clicking, and look again after "
-        "acting to check what happened.",
-        {"question": {"type": "string", "description": "What you need to know"}},
+        "Take a screenshot and ask a question about it; returns what's really on the screen. "
+        "Before clicking or typing, call it with positions=true to get (x, y) positions on "
+        "a 0-1000 grid. Look again after acting to check what happened.",
+        {
+            "question": {"type": "string", "description": "What you need to know"},
+            "positions": {
+                "type": "boolean",
+                "description": "true when you're about to click: adds (x, y) positions",
+            },
+        },
         look_at_screen,
     ),
     Tool(

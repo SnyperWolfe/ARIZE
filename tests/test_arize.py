@@ -563,11 +563,17 @@ def screen(make_ctx, monkeypatch):
 
 def test_look_and_click(screen):
     ctx, reg, fake, seen = screen
-    out = reg.call("look_at_screen", json.dumps({"question": "Where is Play?"}))
-    assert out == "The Play button is at (500, 620)."
+    out = reg.call("look_at_screen", json.dumps({"question": "Where is Play?", "positions": True}))
+    assert out.endswith("\nThe Play button is at (500, 620).")
+    assert "don't add programs or details from memory" in out
     assert seen["size"] == (1280, 720)  # shrunk for the model
     assert "0-1000 grid" in seen["question"] and "Where is Play?" in seen["question"]
+    assert "never guess" in seen["question"]
     assert ctx.asked == []  # looking doesn't need permission
+
+    # A plain look (no clicking planned): no grid, just "describe what's really there".
+    reg.call("look_at_screen", json.dumps({"question": "what's on my screen?"}))
+    assert "0-1000" not in seen["question"] and "which programs or windows" in seen["question"]
 
     assert "clicked" in reg.call("click", json.dumps({"x": 500, "y": 620}))
     assert fake.actions[-1] == ("click", 960, 669, "left", 1)
